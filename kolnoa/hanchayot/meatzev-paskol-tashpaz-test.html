@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- kolnoa/hanchayot/meatzev-paskol-tashpaz.html · v2.0.0 · 29/11/2026 · הכול בכף · קולנוע
+<!-- kolnoa/hanchayot/meatzev-paskol-tashpaz.html · v2.1.0 · 29/11/2026 · הכול בכף · קולנוע
+     v2.1.0 · מייל אוטומטי לרכז/ת אחרי החלטת המדריך/ה — דרך Apps Script נפרד (MAIL_URL). הסקריפט מאמת מול המערכת (MINOR).
      v2.0.0 · אישור מקוון עם חתימות (MINOR):
        · חתימה באצבע/בעכבר לתלמיד/ה ולרכז/ת (בנוסף לשם המלא), כמו באישורי ההורים.
        · אחרי השליחה: קישור אישי למדריך/ה המחוזי/ת (העתקה / וואטסאפ / מייל) וקישור צפייה לרכז/ת.
@@ -488,6 +489,8 @@
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxR7ZHJ8lrvNTdMCgEs_TGoCKf5i6YXtPh9Xy-gOSxQ14619IsXMcFd2ONupe5x2_tM/exec';
         const SB_URL = 'https://eubgzfkkovxgijhrmnif.supabase.co';
         const SB_KEY = 'sb_publishable_vJ768fOwYWiDWeYsBBR45g_4NM4s55p';
+        /* v2.1.0 — מייל אוטומטי לרכז/ת אחרי החלטת המדריך/ה (Apps Script נפרד: HAKOL-kolnoa-tafkid5-mail.gs). ריק = לא נשלח */
+        const MAIL_URL = '';
         const $ = id => document.getElementById(id);
         const Q = new URLSearchParams(location.search);
         const TOKEN = Q.get('sup') || Q.get('r');
@@ -671,12 +674,13 @@
                     if(!r || !r.ok) throw new Error('not saved');
                 }catch(e){ btn.disabled = false; btn.textContent = 'שליחת ההחלטה'; return bad('ההחלטה לא נשמרה (ייתכן שכבר התקבלה החלטה). רעננו את הדף.'); }
                 const R2 = await rpc('kolnoa_t5_get', { p_token: TOKEN }).catch(() => null);
+                if(MAIL_URL && R.view_token) try{ fetch(MAIL_URL, { method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({ t: R.view_token, p: location.pathname.split('/').pop() }) }); }catch(_){}
                 if(R2) fillDecision(R2);
                 const viewUrl = BASE + '?r=' + (R.view_token || '');
                 const ok = status === 'approved';
                 bar.innerHTML = '<div class="rec-bar ' + (ok ? 'bg-green-50 text-green-800 border border-green-300' : 'bg-red-50 text-red-800 border border-red-200') + '">' +
                     (ok ? '✅ הבקשה אושרה ונחתמה. תודה!' : '❌ הבקשה נדחתה ונחתמה. תודה!') +
-                    '<div class="text-sm font-normal text-slate-700 mt-1">הרכז/ת רואה את ההחלטה בקישור הצפייה שלו/ה. אפשר גם לעדכן אותו/ה:</div>' +
+                    '<div class="text-sm font-normal text-slate-700 mt-1">' + (MAIL_URL && d.coordinatorEmail ? 'נשלח מייל אוטומטי לרכז/ת (' + d.coordinatorEmail.replace(/[<>&"]/g,'') + ') עם ההחלטה והטופס החתום. אפשר גם לעדכן ישירות:' : 'הרכז/ת רואה את ההחלטה בקישור הצפייה שלו/ה. אפשר גם לעדכן אותו/ה:') + '</div>' +
                     linkRow('קישור הצפייה של הרכז/ת', viewUrl, 'הבקשה לתפקיד חמישי — מעצב פס קול (' + who + ') ' + (ok ? 'אושרה' : 'נדחתה') + '. הטופס החתום:',
                             d.coordinatorEmail || '', 'תפקיד חמישי — ' + (ok ? 'הבקשה אושרה' : 'הבקשה נדחתה')) +
                     '<div class="mt-3">' + printBtn + '</div></div>';
