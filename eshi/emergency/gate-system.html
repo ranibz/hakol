@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- גרסה: v16 | תאריך: 2026-12-01 | תיקון בסריקת השער: מאחרים קיבלו 🔴 "אין אישור יציאה" כי הנוכחות של אתמול עוד בטבלה עד שמישהו פותח את מערכת הנוכחות (שם רץ האיפוס היומי). אם האיפוס של היום לא רץ (app_state.last_active_date לפני היום) — הנוכחות לא נספרת → 🔵. ובמסך האדום כפתור "↩ נכנס עכשיו — רישום כניסה". -->
 <!-- גרסה: v15 | תאריך: 2026-11-12 | קישור ישיר למסך: gate-system.html?screen=release פותח ישר את "שחרור תלמיד" (לכרטיס המחנכים בפורטל). מסך עם סיסמה לא נפתח כך. -->
 <!-- גרסה: v14 | תאריך: 2026-11-12 | סורק אחד לשער: יציאה (🟢) וכניסה באיחור (🔵 register_late) באותה סריקה,
      כמו מסך השומר v10. תלמיד נוכח בלי אישור → 🔴; יצא וחוזר → 🟠 עם "↩ חזר לבית הספר". -->
@@ -1203,11 +1204,15 @@ async function gsCheck(text) {
         if (!st) { gsBuzz(false); gsShow('no', '<div class="gs-big">⛔ כרטיס לא מזוהה</div><div class="gs-sub">ייתכן שהכרטיס הוחלף. לבדוק עם המזכירות.</div>', 6000); return; }
         const today = gsToday();
         const sid = encodeURIComponent(st.student_id);
-        const [rel, att, late] = await Promise.all([
+        let [rel, att, late, lad] = await Promise.all([
             api(`student_releases?student_id=eq.${sid}&released_at=gte.${today}T00:00:00&order=released_at.desc`),
             api(`daily_attendance?select=status&student_id=eq.${sid}`).catch(() => []),
-            api(`late_arrivals?select=arrived_at&student_id=eq.${sid}&arrival_date=eq.${today}&order=arrived_at.desc`).catch(() => [])
+            api(`late_arrivals?select=arrived_at&student_id=eq.${sid}&arrival_date=eq.${today}&order=arrived_at.desc`).catch(() => []),
+            api(`app_state?key=eq.last_active_date&select=value`).catch(() => [])
         ]);
+        /* הנוכחות בטבלה עוד של אתמול (האיפוס היומי לא רץ) — לא סופרים אותה */
+        const lastDay = ((lad || [])[0] || {}).value || '';
+        if (lastDay && lastDay < today) att = [];
         const pend = (rel || []).find(r => r.status === 'pending'), done = (rel || []).find(r => r.status === 'released');
         const a = ((att || [])[0] || {}).status || '', lateAt = ((late || [])[0] || {}).arrived_at;
         const who = `<div class="gs-name">${gsEsc(st.name)}</div><div class="gs-sub">כיתה ${gsEsc(st.class || '')}</div>`;
@@ -1229,7 +1234,8 @@ async function gsCheck(text) {
         } else if (a === 'present' || lateAt) {
             gsBuzz(false);
             gsShow('no', `<div class="gs-big">⛔ אין אישור יציאה</div>${who}
-                <div class="gs-sub">התלמיד בבית הספר${lateAt ? ' (נכנס היום ב-' + gsHM(lateAt) + ')' : ''}, ואין לו היום בקשת שחרור.</div>`, 7000);
+                <div class="gs-sub">התלמיד בבית הספר${lateAt ? ' (נכנס היום ב-' + gsHM(lateAt) + ')' : ''}, ואין לו היום בקשת שחרור.</div>
+                ${lateAt ? '' : `<button onclick="gsEnter('${gsEsc(tok)}', this)">↩ נכנס עכשיו — רישום כניסה</button>`}`, 10000);
         } else {
             await gsEnter(tok, null, st);
         }

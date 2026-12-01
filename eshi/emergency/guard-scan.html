@@ -1,7 +1,11 @@
 <!DOCTYPE html>
 <!--
   סורק שער — האפליקציה של השומר. רק סורק, בלי רשימות ובלי תפריטים.
-  v1.1.1 | 12.11.2026 | פיתוח: רני בן זאב
+  v1.2.0 | 01.12.2026 | פיתוח: רני בן זאב
+  - v1.2.0: תיקון — מאחרים קיבלו 🔴 "אין אישור יציאה". הנוכחות של אתמול נשארת בטבלה עד שמישהו פותח את
+    מערכת הנוכחות (האיפוס היומי רץ שם), ולכן תלמיד שהיה נוכח אתמול נראה "נוכח" גם היום. עכשיו, אם האיפוס של
+    היום עוד לא רץ (app_state.last_active_date לפני היום), הנוכחות נחשבת ישנה ולא נספרת → 🔵 כניסה באיחור.
+    ובמסך האדום נוסף כפתור "↩ נכנס עכשיו — רישום כניסה", כדי שהשומר יוכל לרשום כניסה בכל מקרה.
   - v1.1.1: נפתח מאפליקציית הסורק (?app=1) — כפתור צף "⌂ סורק" לחזרה.
   - v1.1.0: אפליקציה במסך הבית: service worker (guard-sw.js) כדי שכרום יציע התקנה ושהאפליקציה תיפתח גם
     כשהרשת חלשה. כפתור "📲 התקנה במסך הבית" כשהדפדפן מציע התקנה; בסמסונג — פתיחה בכרום (ההתקנה שם
@@ -150,11 +154,15 @@ async function check(text){
     const st = ((await rpc('gate_card', {p_token: tok})) || [])[0];
     if(!st){ buzz(false); show('no', '⛔', '<div class="big">כרטיס לא מזוהה</div><div class="sb">להפנות את התלמיד למזכירות.</div>', 6000); return; }
     const sid = encodeURIComponent(st.student_id), d = today();
-    const [rel, att, late] = await Promise.all([
+    let [rel, att, late, lad] = await Promise.all([
       api(`student_releases?student_id=eq.${sid}&released_at=gte.${d}T00:00:00&order=released_at.desc`),
       api(`daily_attendance?select=status&student_id=eq.${sid}`).catch(() => []),
-      api(`late_arrivals?select=arrived_at&student_id=eq.${sid}&arrival_date=eq.${d}&order=arrived_at.desc`).catch(() => [])
+      api(`late_arrivals?select=arrived_at&student_id=eq.${sid}&arrival_date=eq.${d}&order=arrived_at.desc`).catch(() => []),
+      api(`app_state?key=eq.last_active_date&select=value`).catch(() => [])
     ]);
+    /* v1.2.0: הנוכחות בטבלה עוד של אתמול (האיפוס היומי לא רץ) — לא סופרים אותה */
+    const lastDay = ((lad || [])[0] || {}).value || '';
+    if(lastDay && lastDay < d) att = [];
     const pend = (rel || []).find(r => r.status === 'pending'), done = (rel || []).find(r => r.status === 'released');
     const a = ((att || [])[0] || {}).status || '', lateAt = ((late || [])[0] || {}).arrived_at;
     const who = `<div class="nm">${esc(st.name)}</div><div class="sb">כיתה ${esc(st.class || '')}</div>`;
@@ -171,7 +179,9 @@ async function check(text){
         <button type="button" onclick="enter('${esc(tok)}')">↩ חזר לבית הספר</button>`, 10000);
     }else if(a === 'present' || lateAt){
       buzz(false);
-      show('no', '⛔', `<div class="big">אין אישור יציאה</div>${who}`, 6000);
+      show('no', '⛔', `<div class="big">אין אישור יציאה</div>${who}
+        <div class="sb">${lateAt ? 'נכנס היום ב-' + hm(lateAt) : 'מסומן נוכח היום'}</div>
+        ${lateAt ? '' : `<button type="button" onclick="enter('${esc(tok)}')">↩ נכנס עכשיו — רישום כניסה</button>`}`, 10000);
     }else{
       await enter(tok, st);
     }

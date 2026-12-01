@@ -5,6 +5,8 @@
      בשם המלא כפי שנרשם (ברשימות בית הספר שם המשפחה ראשון) (PATCH).
      v73.1 | תאריך: 2026-11-19 | תיקון: סיכום הנוכחות קפץ אחרי כמה שניות לרשימת הכיתות של המחנך —
      הרענון האוטומטי צייר את מסך המחנך גם כשפתוח הסיכום. עכשיו רק כשהתפקיד הוא מחנך (PATCH).
+     v74 | תאריך: 2026-12-01 | האיפוס היומי לא מוחק את מי שנכנס היום בשער: אם השומר סרק מאחרים לפני
+     שמישהו פתח את המערכת היום, אחרי הניקוי הם מסומנים שוב נוכחים לפי late_arrivals של היום (MINOR).
      v73 | תאריך: 2026-11-19 | ⏰ תזכורת למחנכים שלא מילאו נוכחות (MINOR):
      · בסיכום הנוכחות היומית (?page=summary) — כרטיס "לא מילאו נוכחות": אחרי שעת היעד (ברירת מחדל 08:30,
        נשמרת ב-app_state.attendance_deadline) מופיעות הכיתות שלא סומנו בכלל (🔴) או סומנו בחלקן (🟡 X/Y).
@@ -3543,6 +3545,16 @@ async function autoArchiveAndReset(dateStr) {
         await api('class_status?class_name=neq.0', { method: 'DELETE' });
         await api('daily_attendance?student_id=neq.0', { method: 'DELETE' });
         emergencyStatus = {}; classPhase = {}; dailyAttendance = {};
+        // v74: מי שנכנס היום בשער לפני שהאיפוס רץ — נשאר נוכח (אחרת הניקוי מוחק את הסריקה שלו)
+        try {
+            const ilT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+            const lt = await api('late_arrivals?select=student_id&arrival_date=eq.' + ilT);
+            for (const l of (lt || [])) {
+                await api('daily_attendance', { method: 'POST', prefer: 'resolution=merge-duplicates',
+                    body: JSON.stringify({ student_id: l.student_id, status: 'present' }) });
+                dailyAttendance[l.student_id] = 'present';
+            }
+        } catch (e) { console.warn('[auto-reset] החזרת הנכנסים בשער נכשלה', e); }
         console.log('[auto-reset] יום ' + dateStr + ' אורכב ונוקה אוטומטית ✓');
     } catch (e) { console.warn('[auto-reset] ארכוב/ניקוי נכשל', e); }
 }
