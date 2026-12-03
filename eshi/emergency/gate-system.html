@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- גרסה: v17 | תאריך: 2026-12-03 | תיקון בסריקת השער: תלמיד שהמחנך כבר סימן "נוכח" (בטעות או כי ידע שיאחר) קיבל 🔴 בכניסה. עכשיו כל סריקה ראשונה ביום היא כניסה → 🔵 ונרשמת שעת הכניסה ביומן הכיתה ("נכנס בשער"). 🔴 רק למי שכבר נכנס היום בשער. -->
 <!-- גרסה: v16 | תאריך: 2026-12-01 | תיקון בסריקת השער: מאחרים קיבלו 🔴 "אין אישור יציאה" כי הנוכחות של אתמול עוד בטבלה עד שמישהו פותח את מערכת הנוכחות (שם רץ האיפוס היומי). אם האיפוס של היום לא רץ (app_state.last_active_date לפני היום) — הנוכחות לא נספרת → 🔵. ובמסך האדום כפתור "↩ נכנס עכשיו — רישום כניסה". -->
 <!-- גרסה: v15 | תאריך: 2026-11-12 | קישור ישיר למסך: gate-system.html?screen=release פותח ישר את "שחרור תלמיד" (לכרטיס המחנכים בפורטל). מסך עם סיסמה לא נפתח כך. -->
 <!-- גרסה: v14 | תאריך: 2026-11-12 | סורק אחד לשער: יציאה (🟢) וכניסה באיחור (🔵 register_late) באותה סריקה,
@@ -1191,9 +1192,10 @@ async function gsCheck(text) {
     /* v14 / v10 — סורק אחד לשער: יציאה וכניסה באיחור.
        1. יש היום בקשת שחרור ממתינה  → 🟢 יציאה (status='released', כמו "אשר יציאה").
        2. כבר יצא היום                → 🟠 "האישור כבר נוצל" + כפתור "↩ חזר לבית הספר".
-       3. לא סומן נוכח היום (חסר / אין רישום) → 🔵 כניסה: register_late — כמו קליטת המאחרים
+       3. עוד לא נרשמה היום כניסה בשער → 🔵 כניסה: register_late — כמו קליטת המאחרים
           (late_arrivals + daily_attendance=present), והמחנך רואה "נכנס בשער" עם השעה.
-       4. נוכח בבית הספר, בלי אישור   → 🔴 "אין אישור יציאה". */
+          גם אם המחנך כבר סימן "נוכח" בבוקר (בטעות, או כי ידע שיאחר) — הכניסה נרשמת.
+       4. כבר נכנס היום בשער, בלי אישור → 🔴 "אין אישור יציאה". */
     const tok = gsToken(text);
     if (!tok) { gsBuzz(false); gsShow('no', '<div class="gs-big">⛔ זה לא כרטיס תלמיד</div>', 4000); return; }
     gsBusy = true;
@@ -1231,13 +1233,14 @@ async function gsCheck(text) {
                 <div class="gs-sub">יצא היום ב-${gsHM(done.updated_at || done.released_at)} · סיבה: ${gsEsc(done.release_reason || '—')}</div>
                 <div class="gs-sub">יוצא שוב? רק באישור חדש מהמחנך או מהמזכירות.</div>
                 <button onclick="gsEnter('${gsEsc(tok)}', this)">↩ חזר לבית הספר — רישום כניסה</button>`, 12000);
-        } else if (a === 'present' || lateAt) {
+        } else if (lateAt) {
+            /* כבר נרשמה היום כניסה בשער → סריקה נוספת = ניסיון יציאה בלי אישור */
             gsBuzz(false);
             gsShow('no', `<div class="gs-big">⛔ אין אישור יציאה</div>${who}
-                <div class="gs-sub">התלמיד בבית הספר${lateAt ? ' (נכנס היום ב-' + gsHM(lateAt) + ')' : ''}, ואין לו היום בקשת שחרור.</div>
-                ${lateAt ? '' : `<button onclick="gsEnter('${gsEsc(tok)}', this)">↩ נכנס עכשיו — רישום כניסה</button>`}`, 10000);
+                <div class="gs-sub">התלמיד נכנס היום בשער ב-${gsHM(lateAt)}, ואין לו היום בקשת שחרור.</div>`, 10000);
         } else {
-            await gsEnter(tok, null, st);
+            /* כניסה תמיד מצליחה — גם אם המחנך כבר סימן "נוכח" בבוקר (בטעות או מראש) */
+            await gsEnter(tok, null, st, a === 'present');
         }
     } catch (e) {
         gsBuzz(false);
@@ -1247,7 +1250,7 @@ async function gsCheck(text) {
 const gsToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
 /* כניסה באיחור — אותה פונקציה של קליטת המאחרים (register_late), עם קוד השומר */
 const GS_PIN = 'gm_guard_pin';
-async function gsEnter(tok, btn, st) {
+async function gsEnter(tok, btn, st, wasPresent) {
     let pin = ''; try { pin = localStorage.getItem(GS_PIN) || ''; } catch (e) {}
     try { pin = JSON.parse(pin); } catch (e) {}
     if (!pin) {
@@ -1266,9 +1269,10 @@ async function gsEnter(tok, btn, st) {
         gsShow('no', '<div class="gs-big">קוד השומר שגוי או הוחלף</div><div class="gs-sub">סרקו שוב והקלידו את הקוד.</div>', 6000); return; }
     if (!r || !r.ok) { gsBuzz(false); gsShow('no', '<div class="gs-big">⛔ כרטיס לא תקף</div><div class="gs-sub">הפנו את התלמיד למזכירות</div>', 6000); return; }
     gsBuzz(true);
-    gsShow('in', `<div class="gs-big">🏫 נכנס — נרשם${r.duplicate ? '' : ' באיחור'}</div>
+    gsShow('in', `<div class="gs-big">🏫 נכנס — נרשם${r.duplicate || wasPresent ? '' : ' באיחור'}</div>
         <div class="gs-name">${gsEsc(r.name || (st && st.name) || '')}</div><div class="gs-sub">כיתה ${gsEsc(r.class || (st && st.class) || '')}</div>
-        <div class="gs-sub">${r.duplicate ? 'כבר נרשם היום ב-' : 'שעת כניסה '}${gsHM(r.arrived_at)} · המחנך רואה "נכנס בשער"</div>`, 7000);
+        <div class="gs-sub">${r.duplicate ? 'כבר נרשם היום ב-' : 'שעת כניסה '}${gsHM(r.arrived_at)} · המחנך רואה "נכנס בשער"</div>
+        ${wasPresent ? '<div class="gs-sub">(היה מסומן נוכח ביומן — נרשמה שעת הכניסה בפועל)</div>' : ''}`, 7000);
 }
 async function gsSavePin(tok) {
     const v = (document.getElementById('gsPin') || {}).value || '';

@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <!--
   סורק שער — האפליקציה של השומר. רק סורק, בלי רשימות ובלי תפריטים.
-  v1.2.0 | 01.12.2026 | פיתוח: רני בן זאב
+  v1.3.0 | 03.12.2026 | פיתוח: רני בן זאב
+  - v1.3.0: תיקון — תלמיד שהמחנך כבר סימן "נוכח" (בטעות או כי ידע שיאחר) קיבל 🔴 בכניסה. עכשיו כל סריקה
+    ראשונה ביום היא כניסה → 🔵, ונרשמת שעת הכניסה ביומן הכיתה ("נכנס בשער"). 🔴 רק למי שכבר נכנס היום בשער.
   - v1.2.0: תיקון — מאחרים קיבלו 🔴 "אין אישור יציאה". הנוכחות של אתמול נשארת בטבלה עד שמישהו פותח את
     מערכת הנוכחות (האיפוס היומי רץ שם), ולכן תלמיד שהיה נוכח אתמול נראה "נוכח" גם היום. עכשיו, אם האיפוס של
     היום עוד לא רץ (app_state.last_active_date לפני היום), הנוכחות נחשבת ישנה ולא נספרת → 🔵 כניסה באיחור.
@@ -13,7 +15,7 @@
   - v1.0.0: מסך אחד: המצלמה פתוחה כל הזמן, וכל סריקה צובעת את כל המסך:
       🟢 ירוק  — יש היום בקשת שחרור ממתינה → יוצא. מסומן "שוחרר" (כמו "אשר יציאה" במסך השומר).
       🔵 כחול  — התלמיד לא סומן נוכח היום → נכנס באיחור (register_late, כמו קליטת המאחרים).
-      🔴 אדום  — בבית הספר בלי אישור יציאה, או כרטיס לא מזוהה.
+      🔴 אדום  — כבר נכנס היום בשער ואין אישור יציאה, או כרטיס לא מזוהה.
       🟠 כתום  — כבר יצא היום עם האישור. כפתור "↩ חזר לבית הספר" לרישום כניסה.
     הלוגיקה זהה ל-gate-guard v10 / gate-system v14, ולכן המחנך, מצבת וכיתת האם מתעדכנים בדיוק כמו קודם.
     קוד השומר (check_guard_pin) נשאל פעם אחת ונשמר בטלפון — אותו מפתח של קליטת המאחרים (gm_guard_pin).
@@ -73,7 +75,7 @@
     <div class="hint" id="hint" hidden>מכוונים לכרטיס התלמיד</div>
   </div>
   <div id="inst" class="inst" hidden></div>
-  <div class="foot"><a href="gate-guard.html">בעיה בסורק? מסך השומר המלא ←</a> · v1.1.1</div>
+  <div class="foot"><a href="gate-guard.html">בעיה בסורק? מסך השומר המלא ←</a> · v1.3.0</div>
   <div id="res" hidden></div>
 
 <script>
@@ -177,19 +179,20 @@ async function check(text){
       show('used', '⚠️', `<div class="big">האישור כבר נוצל</div>${who}
         <div class="sb">יצא היום ב-${hm(done.updated_at || done.released_at)}</div>
         <button type="button" onclick="enter('${esc(tok)}')">↩ חזר לבית הספר</button>`, 10000);
-    }else if(a === 'present' || lateAt){
+    }else if(lateAt){
+      /* כבר נרשמה היום כניסה בשער → סריקה נוספת = ניסיון יציאה בלי אישור */
       buzz(false);
       show('no', '⛔', `<div class="big">אין אישור יציאה</div>${who}
-        <div class="sb">${lateAt ? 'נכנס היום ב-' + hm(lateAt) : 'מסומן נוכח היום'}</div>
-        ${lateAt ? '' : `<button type="button" onclick="enter('${esc(tok)}')">↩ נכנס עכשיו — רישום כניסה</button>`}`, 10000);
+        <div class="sb">נכנס היום בשער ב-${hm(lateAt)}</div>`, 10000);
     }else{
-      await enter(tok, st);
+      /* v1.3.0: כניסה תמיד מצליחה — גם אם המחנך כבר סימן "נוכח" בבוקר */
+      await enter(tok, st, a === 'present');
     }
   }catch(e){
     buzz(false); show('no', '📶', '<div class="big">אין חיבור</div><div class="sb">נסו שוב, או השתמשו במסך השומר המלא.</div>', 6000);
   }
 }
-async function enter(tok, st){
+async function enter(tok, st, wasPresent){
   const pin = getPin();
   if(!pin){
     clearTimeout(resT);
@@ -205,8 +208,9 @@ async function enter(tok, st){
   if(r && r.error === 'bad_pin'){ setPin(''); buzz(false); show('no', '🔑', '<div class="big">קוד השומר הוחלף</div><div class="sb">סרקו שוב והקלידו את הקוד החדש.</div>', 6000); return; }
   if(!r || !r.ok){ buzz(false); show('no', '⛔', '<div class="big">כרטיס לא תקף</div><div class="sb">להפנות למזכירות.</div>', 6000); return; }
   buzz(true);
-  show('in', '🏫', `<div class="big">נכנס${r.duplicate ? '' : ' — באיחור'}</div>
-    <div class="nm">${esc(r.name || (st && st.name) || '')}</div><div class="sb">כיתה ${esc(r.class || (st && st.class) || '')} · ${hm(r.arrived_at)}</div>`, 6000);
+  show('in', '🏫', `<div class="big">נכנס${r.duplicate || wasPresent ? '' : ' — באיחור'}</div>
+    <div class="nm">${esc(r.name || (st && st.name) || '')}</div><div class="sb">כיתה ${esc(r.class || (st && st.class) || '')} · ${hm(r.arrived_at)}</div>
+    ${wasPresent ? '<div class="sb">היה מסומן נוכח — נרשמה שעת הכניסה ביומן</div>' : ''}`, 6000);
 }
 async function savePin(tok){
   const v = (($('pin') || {}).value || '').trim(); if(!v) return;
