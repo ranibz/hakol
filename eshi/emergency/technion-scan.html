@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
   סורק אוטובוס הטכניון — תלמידי פיזיקה י׳ ו-י״א, פעם בשבוע · eshi/emergency/technion-scan.html
+  v1.1.2 | 06.12.2026 | כשהשמירה נכשלת — הודעה עם סיבת השגיאה מהשרת (במקום כלום / "אין חיבור"), כדי לאתר את הבעיה.
   v1.1.1 | 06.12.2026 | הכפתור ליד שם בהוספה הידנית וב"עוד לא עלו" נקרא "＋ סימון עלייה" (במקום "עלה ✓", שנראה כמו סטטוס).
   v1.1.0 | 06.12.2026 | רשימת תלמידי הפיזיקה (י׳ 29, י״א 18, י״ב 22) בתוך הדף: מותאמת למצבת לפי שם וכיתה, והיא "הצפויים".
            בחירת השכבות שנוסעות היום (נשמרת בטלפון), מונה לכל שכבה, ו"עוד לא עלו" מתוך הרשימה. תלמיד ברשימה שלא נמצא במצבת
@@ -90,7 +91,7 @@
     <input id="q" placeholder="הקלידו שם תלמיד" autocomplete="off"><div id="qres"></div></details>
   <details class="sec" open><summary>עלו לאוטובוס <span id="sBus"></span></summary><div id="lBus"></div></details>
   <details class="sec"><summary>עוד לא עלו <span id="sMiss"></span></summary><div id="lMiss"></div></details>
-  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.1.1 · פיתוח: רני בן זאב</div>
+  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.1.2 · פיתוח: רני בן זאב</div>
 </div>
 <div id="res" hidden></div>
 
@@ -214,7 +215,13 @@ async function onScan(text){
     const row = ON.find(x => String(x.student_id) === String(st.student_id) && x.is_active);
     buzz(true);
     show('ok', '🚌', `<div class="big">עלה לאוטובוס</div>${who}<div class="sb">עלו עד עכשיו: <b>${n}</b></div>${row ? `<button type="button" onclick="undoScan('${row.id}')">↶ ביטול</button>` : ''}`, 2500);
-  }catch(e){ buzz(false); show('no', '📶', '<div class="big">אין חיבור</div><div class="sb">נסו שוב בעוד רגע.</div>', 4000); }
+  }catch(e){ buzz(false); failMsg(e); }
+}
+function failMsg(e){
+  const m = String(e && e.message || e || '');
+  const net = /Failed to fetch|NetworkError|Load failed/i.test(m);
+  show('no', net ? '📶' : '⚠️', net ? '<div class="big">אין חיבור</div><div class="sb">נסו שוב בעוד רגע.</div>'
+    : `<div class="big">השמירה נכשלה</div><div class="sb" style="direction:ltr;font-size:14px;max-width:40ch;word-break:break-word">${esc(m.slice(0, 300))}</div><div class="sb">צלמו את המסך ושלחו לרני.</div>`, net ? 4000 : 15000);
 }
 window.undoScan = async id => { show('wait', '⏳', '<div class="big">מבטל…</div>'); try{ await unboard(id); }catch(e){} hide(); };
 
@@ -241,7 +248,10 @@ document.addEventListener('click', async e => {
     try{ localStorage.setItem(GR_KEY, JSON.stringify(GRADES)); }catch(err){} render(); return; }
   const x = e.target.closest('[data-x]'), a = e.target.closest('[data-add]');
   if(x){ if(!x.dataset.sure){ x.dataset.sure = 1; x.textContent = 'לבטל?'; return; } x.disabled = true; try{ await unboard(x.dataset.x); }catch(err){ x.disabled = false; } }
-  if(a){ a.disabled = true; try{ const [n, c] = a.dataset.n.split(' · '); await board({student_id:a.dataset.add, name:n, class:c || ''}); }catch(err){ a.disabled = false; } }
+  if(a){ a.disabled = true; a.textContent = 'שומר…';
+    try{ const [n, c] = a.dataset.n.split(' · '); await board({student_id:a.dataset.add, name:n, class:c || ''});
+      buzz(true); show('ok', '🚌', `<div class="big">עלה לאוטובוס</div><div class="nm">${esc(n)}</div><div class="sb">עלו עד עכשיו: <b>${ON.filter(x => x.is_active).length}</b></div>`, 1800); }
+    catch(err){ a.disabled = false; a.textContent = '＋ סימון עלייה'; buzz(false); failMsg(err); } }
 });
 $('addBtn').onclick = () => { const s = $('addSec'); s.open = true; s.scrollIntoView({behavior:'smooth'}); $('q').focus(); };
 $('q').addEventListener('input', async () => {
