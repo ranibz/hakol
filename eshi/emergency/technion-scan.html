@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<!--
+  סורק אוטובוס הטכניון — תלמידי פיזיקה י׳ ו-י״א, פעם בשבוע · eshi/emergency/technion-scan.html
+  v1.0.0 | 06.12.2026 | פיתוח: רני בן זאב
+  אחראי/ת האוטובוס סורק/ת את כרטיס התלמיד (אותו QR של student-card.html, gate_card) בעלייה לאוטובוס.
+  כל סריקה:
+    - מסמנת שהתלמיד יצא: רשומה פעילה ב-trip_attendance_status של מערכת הטיולים (source_type='gicha',
+      trip_name='🧪 טכניון · פיזיקה') — אותו מנגנון של הגיחות, ולכן המנהלת רואה אותם מיד במערכת הנוכחות:
+      בכרטיס "🚶 גיחה פעילה", ב"מחוץ לבית הספר" ובסיכום היומי, והם לא נספרים כנעדרים.
+    - מעדכנת את המונה "עלו לאוטובוס" ואת רשימת מי שעוד לא עלה (מול מי שנסע בשבועות הקודמים).
+  "🏫 חזרנו לבית הספר" סוגר את היציאה (is_active=false). נסיעה מיום קודם שלא נסגרה — נסגרת לבד בפתיחת הדף,
+  ומערכת הנוכחות (emergency-drill v68.1) לא סופרת אותה ממילא.
+  הוספה ידנית (תלמיד בלי כרטיס): חיפוש שם. ביטול סריקה: ✕ ליד השם.
+  בלי טבלה חדשה ובלי SQL: gate_card (HAKOL-gate-card.sql) + trip_attendance_status הקיימת.
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="אוטובוס טכניון">
+<link rel="icon" href="card-icon-192.png">
+<link rel="apple-touch-icon" href="card-icon-192.png">
+<title>אוטובוס טכניון</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{--bg:#0b1220;--card:#131c2e;--line:#24324a;--fg:#e2e8f0;--muted:#94a3b8;--ok:#16a34a;--no:#dc2626;--used:#d97706;--acc:#38bdf8}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+  body{padding:env(safe-area-inset-top,0) max(12px,env(safe-area-inset-right,0)) calc(20px + env(safe-area-inset-bottom,0)) max(12px,env(safe-area-inset-left,0))}
+  .wrap{max-width:560px;margin:0 auto}
+  .top{display:flex;justify-content:space-between;align-items:center;padding:12px 2px 6px}
+  .top b{font-size:18px} .top span{color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px}
+  .count{display:flex;gap:10px;margin:6px 0 10px}
+  .count>div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center}
+  .count .n{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+  .count .l{font-size:14px;color:var(--muted);margin-top:4px}
+  .count .bus .n{color:#4ade80}
+  .who{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--muted);margin-bottom:10px}
+  .who input{flex:1;min-width:0;font:inherit;font-size:16px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  #cam{background:#000;border-radius:16px;overflow:hidden;min-height:120px;display:flex;align-items:center;justify-content:center;flex-direction:column}
+  #reader{width:100%}
+  .start{font:inherit;font-size:21px;font-weight:800;background:var(--ok);color:#fff;border:0;border-radius:16px;padding:20px 30px;margin:18px;cursor:pointer}
+  .btns{display:flex;gap:8px;margin:10px 0}
+  .btns button{flex:1;font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 10px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+  .btns .home{background:#1e3a8a;border-color:#1e3a8a}
+  .sec{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:10px 0;overflow:hidden}
+  .sec>summary{list-style:none;cursor:pointer;padding:12px 14px;font-weight:800;display:flex;justify-content:space-between}
+  .sec>summary::-webkit-details-marker{display:none}
+  .sec>summary span{color:var(--muted);font-weight:600}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--line);font-size:16px}
+  .row small{color:var(--muted);font-size:13px;white-space:nowrap}
+  .row button{font:inherit;background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;min-width:36px;height:34px;cursor:pointer}
+  .row .add{color:#4ade80;border-color:#166534;font-weight:800;padding:0 10px}
+  .empty{padding:10px 14px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+  #q{width:calc(100% - 28px);margin:0 14px 10px;font:inherit;font-size:16px;background:#0b1220;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:14px}
+  #res{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff;gap:10px}
+  #res[hidden]{display:none}
+  #res.ok{background:var(--ok)} #res.no{background:var(--no)} #res.used{background:var(--used)} #res.wait{background:#334155}
+  #res .ic{font-size:70px;line-height:1} #res .big{font-size:36px;font-weight:900;line-height:1.15}
+  #res .nm{font-size:32px;font-weight:800} #res .sb{font-size:19px;opacity:.95;line-height:1.5;max-width:30ch}
+  #res button{font:inherit;font-size:19px;border-radius:14px;padding:12px 20px;background:rgba(0,0,0,.25);color:#fff;border:2px solid rgba(255,255,255,.7);font-weight:800;cursor:pointer;margin-top:6px}
+  #res .tap{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom,0));font-size:15px;opacity:.8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><b>🧪 אוטובוס הטכניון · פיזיקה</b><span id="clock"></span></div>
+  <div class="count">
+    <div class="bus"><div class="n" id="nBus">0</div><div class="l">עלו לאוטובוס</div></div>
+    <div><div class="n" id="nMiss">–</div><div class="l">לא עלו (מהשבועות הקודמים)</div></div>
+  </div>
+  <div class="who"><label for="me">אחראי/ת האוטובוס:</label><input id="me" placeholder="שם" autocomplete="name"></div>
+  <div id="cam"><button class="start" id="go" type="button">📷 הפעלת סורק</button><div id="reader"></div></div>
+  <div class="btns"><button type="button" id="addBtn">➕ הוספה ידנית</button><button type="button" class="home" id="back">🏫 חזרנו לבית הספר</button></div>
+
+  <details class="sec" id="addSec"><summary>הוספה ידנית <span>לתלמיד בלי כרטיס</span></summary>
+    <input id="q" placeholder="הקלידו שם תלמיד" autocomplete="off"><div id="qres"></div></details>
+  <details class="sec" open><summary>עלו לאוטובוס <span id="sBus"></span></summary><div id="lBus"></div></details>
+  <details class="sec"><summary>עוד לא עלו <span id="sMiss"></span></summary><div id="lMiss"></div></details>
+  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.0.0 · פיתוח: רני בן זאב</div>
+</div>
+<div id="res" hidden></div>
+
+<script>
+const SURL = 'https://skfriefqnoxfzmamcokd.supabase.co', SKEY = 'sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0';
+const TURL = 'https://ohxnrjtdenylcwnszzfq.supabase.co', TKEY = 'sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
+const TRIP = '🧪 טכניון · פיזיקה', CANCEL = TRIP + ' (בוטל)', ME_KEY = 'gm_technion_me';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm = d => new Date(d).toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'});
+const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Jerusalem'}).format(new Date());
+const dayOf = d => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Jerusalem'}).format(new Date(d));
+async function call(base, key, path, o = {}){
+  const r = await fetch(`${base}/rest/v1/${path}`, {method: o.method || 'GET', body: o.body,
+    headers: {apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Prefer: o.prefer || ''}});
+  const t = await r.text(); if(!r.ok) throw new Error(t); return t ? JSON.parse(t) : null;
+}
+const hk = (p, o) => call(SURL, SKEY, p, o), tr = (p, o) => call(TURL, TKEY, p, o);
+const TN = encodeURIComponent(TRIP);
+try{ $('me').value = localStorage.getItem(ME_KEY) || ''; }catch(e){}
+$('me').addEventListener('change', () => { try{ localStorage.setItem(ME_KEY, $('me').value.trim()); }catch(e){} });
+setInterval(() => $('clock').textContent = new Date().toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'}), 1000);
+
+/* ===== מצב: מי עלה היום, ומי נסע בשבועות הקודמים ===== */
+let ON = [], PAST = new Map(), ROSTER = null;
+async function load(){
+  const since = new Date(Date.now() - 56 * 864e5).toISOString();
+  const rows = await tr(`trip_attendance_status?trip_name=eq.${TN}&left_school_at=gte.${since}&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.desc`) || [];
+  const d = today();
+  /* נסיעה מיום קודם שעוד פעילה — נסגרת (מישהו שכח "חזרנו") */
+  const stale = rows.filter(r => r.is_active && dayOf(r.left_school_at) < d);
+  if(stale.length) await tr(`trip_attendance_status?id=in.(${stale.map(r => r.id).join(',')})`, {method:'PATCH', prefer:'return=minimal',
+    body: JSON.stringify({is_active:false, returned_at:new Date().toISOString()})}).catch(() => {});
+  ON = rows.filter(r => dayOf(r.left_school_at) === d && (r.is_active || r.returned_at));
+  PAST = new Map();
+  rows.filter(r => dayOf(r.left_school_at) < d).forEach(r => { if(!PAST.has(String(r.student_id))) PAST.set(String(r.student_id), r.student_name); });
+  render();
+}
+function render(){
+  const act = ON.filter(r => r.is_active), ids = new Set(ON.map(r => String(r.student_id)));
+  const miss = [...PAST].filter(([id]) => !ids.has(id)).sort((a, b) => a[1].localeCompare(b[1], 'he'));
+  $('nBus').textContent = act.length;
+  $('nMiss').textContent = PAST.size ? miss.length : '–';
+  $('sBus').textContent = act.length + (ON.length > act.length ? ` · ${ON.length - act.length} חזרו` : '');
+  $('sMiss').textContent = PAST.size ? miss.length : 'אין עדיין שבועות קודמים';
+  $('lBus').innerHTML = ON.length ? ON.slice().sort((a, b) => a.student_name.localeCompare(b.student_name, 'he')).map(r =>
+    `<div class="row"><span>${esc(r.student_name)}</span><small>${r.is_active ? 'עלה ' + hm(r.left_school_at) : 'חזר ' + hm(r.returned_at)}</small>${r.is_active ? `<button type="button" data-x="${r.id}" aria-label="ביטול">✕</button>` : ''}</div>`).join('')
+    : '<div class="empty">עוד אף אחד לא נסרק היום.</div>';
+  $('lMiss').innerHTML = miss.length ? miss.map(([id, n]) => `<div class="row"><span>${esc(n)}</span><button type="button" class="add" data-add="${esc(id)}" data-n="${esc(n)}">עלה ✓</button></div>`).join('')
+    : `<div class="empty">${PAST.size ? 'כל מי שנסע בשבועות הקודמים כבר עלה.' : 'בשבוע הבא תופיע כאן רשימת מי שנסע השבוע ועוד לא עלה.'}</div>`;
+}
+
+/* ===== עלייה לאוטובוס ===== */
+async function board(st){
+  const sid = String(st.student_id), name = st.name;
+  if(ON.some(r => String(r.student_id) === sid && r.is_active)) return 'dup';
+  await tr('trip_attendance_status', {method:'POST', prefer:'return=minimal', body: JSON.stringify({
+    source_type:'gicha', gicha_id:null, trip_id:null, student_id:sid, student_name:name + (st.class ? ' · ' + st.class : ''),
+    trip_name:TRIP, coordinator_name:($('me').value.trim() || 'אחראי/ת אוטובוס הטכניון'), coordinator_phone:null,
+    left_school_at:new Date().toISOString(), is_active:true})});
+  await load();
+  return 'ok';
+}
+async function unboard(id){
+  await tr(`trip_attendance_status?id=eq.${id}`, {method:'PATCH', prefer:'return=minimal', body: JSON.stringify({is_active:false, trip_name:CANCEL})});
+  await load();
+}
+
+/* ===== תוצאה על כל המסך ===== */
+let resT = null, busy = false, last = '', lastAt = 0;
+function show(cls, ic, html, ms){
+  const r = $('res'); r.className = cls; r.hidden = false;
+  r.innerHTML = `<div class="ic">${ic}</div>${html}${ms ? '<div class="tap">נגיעה במסך — לסריקה הבאה</div>' : ''}`;
+  clearTimeout(resT); if(ms) resT = setTimeout(hide, ms);
+}
+function hide(){ $('res').hidden = true; busy = false; }
+$('res').addEventListener('click', e => { if(!e.target.closest('button')) hide(); });
+function buzz(ok){
+  try{ navigator.vibrate && navigator.vibrate(ok ? 150 : [100,80,100]); }catch(e){}
+  try{ const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square'; g.gain.value = .2;
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? .2 : .5)); }catch(e){}
+}
+function tokenOf(t){
+  t = String(t || '').trim();
+  if(t.startsWith('GMCARD:')) return t.slice(7);
+  try{ return new URL(t).searchParams.get('scan'); }catch(e){ return null; }
+}
+async function onScan(text){
+  const now = Date.now();
+  if(busy || (text === last && now - lastAt < 5000)) return;
+  last = text; lastAt = now; busy = true;
+  const tok = tokenOf(text);
+  if(!tok){ buzz(false); show('no', '⛔', '<div class="big">זה לא כרטיס תלמיד</div>', 3500); return; }
+  show('wait', '⏳', '<div class="big">בודק…</div>');
+  try{
+    const st = ((await hk('rpc/gate_card', {method:'POST', body: JSON.stringify({p_token: tok})})) || [])[0];
+    if(!st){ buzz(false); show('no', '⛔', '<div class="big">כרטיס לא מזוהה</div><div class="sb">אפשר להוסיף ידנית לפי שם.</div>', 5000); return; }
+    const who = `<div class="nm">${esc(st.name)}</div><div class="sb">כיתה ${esc(st.class || '')}</div>`;
+    const r = await board(st);
+    const n = ON.filter(x => x.is_active).length;
+    if(r === 'dup'){ buzz(false); show('used', '🔁', `<div class="big">כבר עלה</div>${who}`, 3500); return; }
+    const row = ON.find(x => String(x.student_id) === String(st.student_id) && x.is_active);
+    buzz(true);
+    show('ok', '🚌', `<div class="big">עלה לאוטובוס</div>${who}<div class="sb">עלו עד עכשיו: <b>${n}</b></div>${row ? `<button type="button" onclick="undoScan('${row.id}')">↶ ביטול</button>` : ''}`, 2500);
+  }catch(e){ buzz(false); show('no', '📶', '<div class="big">אין חיבור</div><div class="sb">נסו שוב בעוד רגע.</div>', 4000); }
+}
+window.undoScan = async id => { show('wait', '⏳', '<div class="big">מבטל…</div>'); try{ await unboard(id); }catch(e){} hide(); };
+
+let scanner = null, wake = null;
+$('go').onclick = async () => {
+  if(typeof Html5Qrcode === 'undefined'){ show('no', '⚠️', '<div class="big">הסורק לא נטען</div><div class="sb">בדקו אינטרנט ונסו שוב.</div>', 4000); return; }
+  $('go').disabled = true; $('go').textContent = 'מפעיל…';
+  try{
+    scanner = new Html5Qrcode('reader');
+    await scanner.start({facingMode:'environment'}, {fps:10, qrbox:{width:240, height:240}}, onScan);
+    $('go').hidden = true;
+    try{ wake = await navigator.wakeLock.request('screen'); }catch(e){}
+  }catch(e){ $('go').disabled = false; $('go').textContent = '📷 הפעלת סורק';
+    show('no', '📷', '<div class="big">המצלמה לא נפתחה</div><div class="sb">יש לאשר גישה למצלמה בהגדרות הדפדפן.</div>', 5000); }
+};
+document.addEventListener('visibilitychange', async () => {
+  if(document.visibilityState === 'visible'){ load().catch(() => {}); if(scanner){ try{ wake = await navigator.wakeLock.request('screen'); }catch(e){} } }
+});
+
+/* ===== רשימות, הוספה ידנית, חזרה ===== */
+document.addEventListener('click', async e => {
+  const x = e.target.closest('[data-x]'), a = e.target.closest('[data-add]');
+  if(x){ if(!x.dataset.sure){ x.dataset.sure = 1; x.textContent = 'לבטל?'; return; } x.disabled = true; try{ await unboard(x.dataset.x); }catch(err){ x.disabled = false; } }
+  if(a){ a.disabled = true; try{ const [n, c] = a.dataset.n.split(' · '); await board({student_id:a.dataset.add, name:n, class:c || ''}); }catch(err){ a.disabled = false; } }
+});
+$('addBtn').onclick = () => { const s = $('addSec'); s.open = true; s.scrollIntoView({behavior:'smooth'}); $('q').focus(); };
+$('q').addEventListener('input', async () => {
+  const q = $('q').value.trim();
+  if(q.length < 2){ $('qres').innerHTML = ''; return; }
+  if(!ROSTER){ try{ ROSTER = await hk('students?select=id,name,class&order=name') || []; }catch(e){ ROSTER = []; } }
+  const hits = ROSTER.filter(s => (s.name || '').includes(q)).slice(0, 12);
+  $('qres').innerHTML = hits.length ? hits.map(s => `<div class="row"><span>${esc(s.name)} <small>${esc(s.class || '')}</small></span><button type="button" class="add" data-add="${esc(s.id)}" data-n="${esc(s.name + (s.class ? ' · ' + s.class : ''))}">עלה ✓</button></div>`).join('')
+    : '<div class="empty">לא נמצא.</div>';
+});
+$('back').onclick = async () => {
+  const b = $('back');
+  if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'ללחוץ שוב — כולם חזרו'; setTimeout(() => { delete b.dataset.sure; b.textContent = '🏫 חזרנו לבית הספר'; }, 5000); return; }
+  b.disabled = true;
+  try{
+    const act = ON.filter(r => r.is_active);
+    if(act.length) await tr(`trip_attendance_status?id=in.(${act.map(r => r.id).join(',')})`, {method:'PATCH', prefer:'return=minimal',
+      body: JSON.stringify({is_active:false, returned_at:new Date().toISOString()})});
+    await load();
+    show('ok', '🏫', `<div class="big">חזרתם לבית הספר</div><div class="sb">${act.length} תלמידים כבר לא מסומנים "מחוץ לבית הספר".</div>`, 4000);
+  }catch(e){ show('no', '📶', '<div class="big">אין חיבור</div>', 3000); }
+  delete b.dataset.sure; b.textContent = '🏫 חזרנו לבית הספר'; b.disabled = false;
+};
+load().catch(() => { $('lBus').innerHTML = '<div class="empty">אין חיבור לשרת. נסו לרענן.</div>'; });
+setInterval(() => { if(!busy) load().catch(() => {}); }, 30000);
+</script>
+</body>
+</html>
