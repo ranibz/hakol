@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!--
   סורק אוטובוס הטכניון — תלמידי פיזיקה י׳ ו-י״א, פעם בשבוע · eshi/emergency/technion-scan.html
+  v1.1.0 | 06.12.2026 | רשימת תלמידי הפיזיקה (י׳ 29, י״א 18, י״ב 22) בתוך הדף: מותאמת למצבת לפי שם וכיתה, והיא "הצפויים".
+           בחירת השכבות שנוסעות היום (נשמרת בטלפון), מונה לכל שכבה, ו"עוד לא עלו" מתוך הרשימה. תלמיד ברשימה שלא נמצא במצבת
+           מסומן ⚠ ועדיין אפשר לסמן אותו ידנית. מי שנסרק ואינו ברשימה — מסומן "לא ברשימה".
   v1.0.0 | 06.12.2026 | פיתוח: רני בן זאב
   אחראי/ת האוטובוס סורק/ת את כרטיס התלמיד (אותו QR של student-card.html, gate_card) בעלייה לאוטובוס.
   כל סריקה:
@@ -37,6 +40,11 @@
   .count .n{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
   .count .l{font-size:14px;color:var(--muted);margin-top:4px}
   .count .bus .n{color:#4ade80}
+  .grades{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+  .grades button{flex:1;font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:10px 8px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+  .grades button[aria-pressed=true]{background:#0c4a6e;border-color:var(--acc);color:#fff}
+  .grades small{display:block;font-weight:500;font-size:12px;opacity:.85}
+  .tag{font-size:12px;color:#fbbf24;margin-inline-start:6px}
   .who{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--muted);margin-bottom:10px}
   .who input{flex:1;min-width:0;font:inherit;font-size:16px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
   #cam{background:#000;border-radius:16px;overflow:hidden;min-height:120px;display:flex;align-items:center;justify-content:center;flex-direction:column}
@@ -70,8 +78,9 @@
   <div class="top"><b>🧪 אוטובוס הטכניון · פיזיקה</b><span id="clock"></span></div>
   <div class="count">
     <div class="bus"><div class="n" id="nBus">0</div><div class="l">עלו לאוטובוס</div></div>
-    <div><div class="n" id="nMiss">–</div><div class="l">לא עלו (מהשבועות הקודמים)</div></div>
+    <div><div class="n" id="nMiss">–</div><div class="l" id="lExp">עוד לא עלו</div></div>
   </div>
+  <div class="grades" id="grades"></div>
   <div class="who"><label for="me">אחראי/ת האוטובוס:</label><input id="me" placeholder="שם" autocomplete="name"></div>
   <div id="cam"><button class="start" id="go" type="button">📷 הפעלת סורק</button><div id="reader"></div></div>
   <div class="btns"><button type="button" id="addBtn">➕ הוספה ידנית</button><button type="button" class="home" id="back">🏫 חזרנו לבית הספר</button></div>
@@ -80,7 +89,7 @@
     <input id="q" placeholder="הקלידו שם תלמיד" autocomplete="off"><div id="qres"></div></details>
   <details class="sec" open><summary>עלו לאוטובוס <span id="sBus"></span></summary><div id="lBus"></div></details>
   <details class="sec"><summary>עוד לא עלו <span id="sMiss"></span></summary><div id="lMiss"></div></details>
-  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.0.0 · פיתוח: רני בן זאב</div>
+  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.1.0 · פיתוח: רני בן זאב</div>
 </div>
 <div id="res" hidden></div>
 
@@ -105,7 +114,21 @@ $('me').addEventListener('change', () => { try{ localStorage.setItem(ME_KEY, $('
 setInterval(() => $('clock').textContent = new Date().toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'}), 1000);
 
 /* ===== מצב: מי עלה היום, ומי נסע בשבועות הקודמים ===== */
-let ON = [], PAST = new Map(), ROSTER = null;
+let ON = [], ROSTER = null;
+/* v1.1.0 — תלמידי הפיזיקה (שם כמו במצבת, שכבה וכיתה) */
+const PHYS = [["אבוחנה אבישג", "י 6"], ["אבוטבול אלה", "י 5"], ["אביכזר גיא אלי", "י 6"], ["אילוז מתן", "י 3"], ["אלטרמן עמית", "י 7"], ["אמר מאור", "י 5"], ["אסרף מעיין", "י 5"], ["בוסקילה גאיה", "י 6"], ["ביטון יהל", "י 3"], ["ברמי תומר", "י 2"], ["דבורצקי דיאנה", "י 2"], ["הלפר ליאן", "י 3"], ["ונייב מטביי", "י 2"], ["חזיזה אלה לאה", "י 7"], ["טויטו טליה", "י 3"], ["יוסף איתן", "י 4"], ["לוי אלין", "י 5"], ["לזר רוני", "י 3"], ["לסקר ענבר", "י 3"], ["מאור יובל", "י 3"], ["מיכאלי אנה", "י 6"], ["מרציינו פלג יוסף", "י 7"], ["עזר אורי", "י 4"], ["שגיא יהונתן יעקב", "י 7"], ["שלוש אוהד זכאי", "י 7"], ["שניידרמן נועם", "י 3"], ["שניידרמן שליו", "י 3"], ["שפקין ליאן", "י 2"], ["שרביט יקיר יחיא", "י 7"], ["אל חאג רלף", "יא 3"], ["אל עלם טניוס", "יא 3"], ["ברשוב עידן", "יא 3"], ["דהן ליאב", "יא 6"], ["דוידי עומר", "יא 4"], ["דמצ'נקו ליאל", "יא 3"], ["חורש ליאם ברוך", "יא 3"], ["טבצ'ניק ליאם", "יא 4"], ["טל יאמרום אריקה", "יא 2"], ["כהן זיו יהודה", "יא 3"], ["לוגסי יהב", "יא 2"], ["מדר רוני", "יא 6"], ["ניימן עידן", "יא 3"], ["סירוטה גיא", "יא 3"], ["קבקוב נתנאל", "יא 5"], ["רויטמן ליה", "יא 5"], ["שלמה מיקה", "יא 3"], ["שרעבי אלה", "יא 5"], ["אביסרור איתמר", "יב 7"], ["אברוטין גיל", "יב 6"], ["אורלוב טימותי", "יב 7"], ["אינזלבוך איתי", "יב 3"], ["ביבי אגם", "יב 3"], ["בשליקוב דניאל", "יב 6"], ["גבאי אורן", "יב 7"], ["גודין אוולין", "יב 5"], ["גנקין מוניקה רבקה", "יב 7"], ["דרורי סתיו משה", "יב 5"], ["חקשור איתמר", "יב 5"], ["טרומר גל", "יב 7"], ["לוי הראל ישראל", "יב 5"], ["לוי זואי", "יב 6"], ["סירוטה רון", "יב 3"], ["סליבנוב ברברה", "יב 6"], ["סליבנוב זכריה", "יב 4"], ["ציבולבסקי אמיר", "יב 4"], ["קימל איתמר", "יב 3"], ["קליין שחר", "יב 7"], ["קרסובסקי אייל", "יב 5"], ["רודמן תומר", "יב 6"]];
+const GR_KEY = 'gm_technion_grades';
+let GRADES = (() => { try{ const v = JSON.parse(localStorage.getItem(GR_KEY) || 'null'); if(Array.isArray(v) && v.length) return v; }catch(e){} return ['י','יא','יב']; })();
+const nrm = s => String(s || '').replace(/['׳’"״`]/g, '').replace(/\s+/g, ' ').trim();
+const ncls = s => nrm(s).replace(/\s+/g, '');
+let EXP = [];   /* [{id, name, cls, grade, found}] */
+async function buildExp(){
+  if(!ROSTER){ try{ ROSTER = await hk('students?select=id,name,class&order=name') || []; }catch(e){ ROSTER = []; } }
+  EXP = PHYS.map(([n, c]) => {
+    const hit = ROSTER.find(s => nrm(s.name) === nrm(n) && ncls(s.class) === ncls(c)) || ROSTER.find(s => nrm(s.name) === nrm(n));
+    return {id: hit ? String(hit.id) : 'phys:' + n, name: n, cls: c, grade: c.split(' ')[0], found: !!hit};
+  });
+}
 async function load(){
   const since = new Date(Date.now() - 56 * 864e5).toISOString();
   const rows = await tr(`trip_attendance_status?trip_name=eq.${TN}&left_school_at=gte.${since}&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.desc`) || [];
@@ -115,24 +138,28 @@ async function load(){
   if(stale.length) await tr(`trip_attendance_status?id=in.(${stale.map(r => r.id).join(',')})`, {method:'PATCH', prefer:'return=minimal',
     body: JSON.stringify({is_active:false, returned_at:new Date().toISOString()})}).catch(() => {});
   ON = rows.filter(r => dayOf(r.left_school_at) === d && (r.is_active || r.returned_at));
-  PAST = new Map();
-  rows.filter(r => dayOf(r.left_school_at) < d).forEach(r => { if(!PAST.has(String(r.student_id))) PAST.set(String(r.student_id), r.student_name); });
+  if(!EXP.length) await buildExp();
   render();
 }
 function render(){
   const act = ON.filter(r => r.is_active), ids = new Set(ON.map(r => String(r.student_id)));
-  const miss = [...PAST].filter(([id]) => !ids.has(id)).sort((a, b) => a[1].localeCompare(b[1], 'he'));
+  const expIds = new Set(EXP.map(e => e.id));
+  const exp = EXP.filter(e => GRADES.includes(e.grade));
+  const miss = exp.filter(e => !ids.has(e.id));
+  $('grades').innerHTML = ['י','יא','יב'].map(g => { const all = EXP.filter(e => e.grade === g), on = all.filter(e => act.some(r => String(r.student_id) === e.id)).length;
+    return `<button type="button" data-g="${g}" aria-pressed="${GRADES.includes(g)}">שכבת ${g}<small>${on} מתוך ${all.length}</small></button>`; }).join('');
   $('nBus').textContent = act.length;
-  $('nMiss').textContent = PAST.size ? miss.length : '–';
+  $('nMiss').textContent = miss.length;
+  $('lExp').textContent = `עוד לא עלו (מתוך ${exp.length})`;
   $('sBus').textContent = act.length + (ON.length > act.length ? ` · ${ON.length - act.length} חזרו` : '');
-  $('sMiss').textContent = PAST.size ? miss.length : 'אין עדיין שבועות קודמים';
+  $('sMiss').textContent = miss.length;
   $('lBus').innerHTML = ON.length ? ON.slice().sort((a, b) => a.student_name.localeCompare(b.student_name, 'he')).map(r =>
-    `<div class="row"><span>${esc(r.student_name)}</span><small>${r.is_active ? 'עלה ' + hm(r.left_school_at) : 'חזר ' + hm(r.returned_at)}</small>${r.is_active ? `<button type="button" data-x="${r.id}" aria-label="ביטול">✕</button>` : ''}</div>`).join('')
+    `<div class="row"><span>${esc(r.student_name)}${expIds.has(String(r.student_id)) ? '' : '<span class="tag">לא ברשימה</span>'}</span><small>${r.is_active ? 'עלה ' + hm(r.left_school_at) : 'חזר ' + hm(r.returned_at)}</small>${r.is_active ? `<button type="button" data-x="${r.id}" aria-label="ביטול">✕</button>` : ''}</div>`).join('')
     : '<div class="empty">עוד אף אחד לא נסרק היום.</div>';
-  $('lMiss').innerHTML = miss.length ? miss.map(([id, n]) => `<div class="row"><span>${esc(n)}</span><button type="button" class="add" data-add="${esc(id)}" data-n="${esc(n)}">עלה ✓</button></div>`).join('')
-    : `<div class="empty">${PAST.size ? 'כל מי שנסע בשבועות הקודמים כבר עלה.' : 'בשבוע הבא תופיע כאן רשימת מי שנסע השבוע ועוד לא עלה.'}</div>`;
+  $('lMiss').innerHTML = miss.length ? miss.slice().sort((a, b) => a.cls.localeCompare(b.cls, 'he') || a.name.localeCompare(b.name, 'he')).map(e =>
+    `<div class="row"><span>${esc(e.name)} <small>${esc(e.cls)}</small>${e.found ? '' : '<span class="tag" title="לא נמצא במצבת">⚠ לא במצבת</span>'}</span><button type="button" class="add" data-add="${esc(e.id)}" data-n="${esc(e.name + ' · ' + e.cls)}">עלה ✓</button></div>`).join('')
+    : '<div class="empty">כל תלמידי השכבות שנבחרו עלו. 🎉</div>';
 }
-
 /* ===== עלייה לאוטובוס ===== */
 async function board(st){
   const sid = String(st.student_id), name = st.name;
@@ -208,6 +235,9 @@ document.addEventListener('visibilitychange', async () => {
 
 /* ===== רשימות, הוספה ידנית, חזרה ===== */
 document.addEventListener('click', async e => {
+  const g = e.target.closest('[data-g]');
+  if(g){ const v = g.dataset.g; GRADES = GRADES.includes(v) ? GRADES.filter(x => x !== v) : [...GRADES, v]; if(!GRADES.length) GRADES = [v];
+    try{ localStorage.setItem(GR_KEY, JSON.stringify(GRADES)); }catch(err){} render(); return; }
   const x = e.target.closest('[data-x]'), a = e.target.closest('[data-add]');
   if(x){ if(!x.dataset.sure){ x.dataset.sure = 1; x.textContent = 'לבטל?'; return; } x.disabled = true; try{ await unboard(x.dataset.x); }catch(err){ x.disabled = false; } }
   if(a){ a.disabled = true; try{ const [n, c] = a.dataset.n.split(' · '); await board({student_id:a.dataset.add, name:n, class:c || ''}); }catch(err){ a.disabled = false; } }
