@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<!--
+  כל הסורקים — דף נחיתה לאדמין: לפתוח סורק, או להעביר אותו למורה בווטסאפ / קישור / QR · eshi/emergency/scanners-admin.html
+  v1.0.0 | 06.12.2026 | פיתוח: רני בן זאב
+  - v1.0.0: כל הסורקים בדף אחד, מחולקים לפי שימוש (יומיומי, חירום, פיזור, מסכי מנהלת, אפליקציה לכל הצוות).
+    לכל סורק: פתיחה, העתקת קישור, שליחה בווטסאפ עם הודעה מוכנה, ו-QR גדול שהמורה סורק מהמסך.
+    "למי שולחים?" — שם המורה נכנס לראש ההודעה בווטסאפ. חיפוש מהיר לפי שם.
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>כל הסורקים · אדמין</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--ink:#14213d;--mut:#5b6478;--line:#e2e6ef;--pri:#1d4ed8;--wa:#16a34a;--chip:#eef2ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:16px}
+  header{background:var(--ink);color:#fff;padding:18px max(4vw,16px) 16px}
+  header h1{margin:0;font-size:26px;letter-spacing:-.01em}
+  header p{margin:4px 0 0;opacity:.8;font-size:14px}
+  .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(4vw,16px);display:flex;gap:8px;flex-wrap:wrap}
+  .bar label{flex:1 1 200px;display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:3px;min-width:0}
+  .bar input{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%}
+  main{padding:8px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
+  h2{font-size:18px;margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+  h2 small{font-weight:400;color:var(--mut);font-size:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .top{display:flex;gap:12px;align-items:flex-start}
+  .ic{font-size:30px;line-height:1;flex:none;width:46px;height:46px;border-radius:12px;background:var(--chip);display:grid;place-items:center}
+  .t{font-weight:700;font-size:17px}
+  .s{color:var(--mut);font-size:14px;margin-top:2px}
+  .who{display:inline-block;margin-top:6px;font-size:12.5px;background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 9px}
+  .url{font-size:12.5px;color:var(--mut);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f8fafc;border-radius:8px;padding:5px 8px}
+  .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .btns a,.btns button{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 4px;cursor:pointer;text-decoration:none;text-align:center;white-space:nowrap}
+  .btns .wa{background:var(--wa);border-color:var(--wa);color:#fff}
+  .btns .op{background:var(--pri);border-color:var(--pri);color:#fff}
+  .btns button:active,.btns a:active{transform:scale(.97)}
+  #modal{position:fixed;inset:0;background:rgba(10,15,30,.72);display:grid;place-items:center;z-index:20;padding:16px}
+  #modal[hidden]{display:none}
+  .mbox{background:#fff;border-radius:18px;padding:20px;max-width:440px;width:100%;text-align:center}
+  .mbox h3{margin:0 0 4px;font-size:22px}
+  .mbox p{margin:0 0 14px;color:var(--mut);font-size:14px}
+  #qr{display:grid;place-items:center;padding:12px;background:#fff;direction:ltr;word-break:break-all;min-width:0}
+  .mbox{min-width:0;overflow:hidden}
+  #qr img,#qr canvas{width:min(78vw,340px)!important;height:auto!important}
+  .mbtns{display:flex;gap:8px;margin-top:14px}
+  .mbtns button,.mbtns a{flex:1;font:inherit;font-weight:600;padding:11px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;text-decoration:none;color:var(--ink)}
+  .mbtns .wa{background:var(--wa);color:#fff;border-color:var(--wa)}
+  #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;z-index:30;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #toast[hidden]{display:none}
+  .none{color:var(--mut);padding:20px 0}
+  @media (max-width:380px){.btns{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>📡 כל הסורקים</h1>
+  <p>פותחים בעצמך, או מעבירים למורה: ווטסאפ, קישור, או QR שהיא סורקת מהמסך שלך.</p>
+</header>
+<div class="bar">
+  <label>למי שולחים? (השם ייכנס להודעה בווטסאפ)
+    <input id="to" placeholder="למשל: מיכל" autocomplete="off">
+  </label>
+  <label>חיפוש סורק
+    <input id="q" placeholder="שער, מקלט, אוטובוס…" autocomplete="off">
+  </label>
+</div>
+<main id="list"></main>
+
+<div id="modal" hidden>
+  <div class="mbox">
+    <h3 id="mt"></h3>
+    <p>המורה פותחת מצלמה בטלפון וסורקת את הקוד</p>
+    <div id="qr"></div>
+    <div class="mbtns">
+      <a id="mwa" class="wa" target="_blank" rel="noopener">ווטסאפ</a>
+      <button id="mcp">העתקה</button>
+      <button id="mx">סגירה</button>
+    </div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const GROUPS = [
+  {g:'יומיומי', d:'כל יום בשער ובאוטובוס', items:[
+    {ic:'🚪', t:'סורק שער', s:'השומר סורק כרטיסים ביציאה ובכניסה באיחור', who:'שומר', href:'guard-scan.html'},
+    {ic:'🛡️', t:'מסך השער המלא', s:'סריקה + שחרור תלמידים + רשימות', who:'שומר / מזכירות', href:'gate-system.html'},
+    {ic:'🧪', t:'אוטובוס הטכניון', s:'תלמידי פיזיקה — מי עלה, כמה יצאו', who:'אחראי האוטובוס', href:'technion-scan.html'},
+  ]},
+  {g:'חירום', d:'מקלטים ונקודות כינוס', items:[
+    {ic:'🚀', t:'מקלט — ירי טילים', s:'מי נמצא במקלט', who:'מורה במקלט', href:'shelter-scan.html?event=missiles'},
+    {ic:'🌍', t:'נקודת כינוס — רעידת אדמה', s:'מי הגיע לנקודה', who:'מורה בנקודה', href:'shelter-scan.html?event=quake'},
+    {ic:'⚠️', t:'אירוע אחר', s:'סריקה לאירוע חירום נוסף', who:'מורה', href:'shelter-scan.html?event=other'},
+  ]},
+  {g:'פיזור', d:'יציאה מבית הספר בחירום', items:[
+    {ic:'🚌', t:'מלווה אוטובוס', s:'מי עלה לאוטובוס', who:'מלווה', href:'pizur-scan.html?role=bus'},
+    {ic:'🏫', t:'מחנך בפיזור', s:'קריאת שמות בכיתת האם', who:'מחנך/ת', href:'pizur-scan.html?role=class'},
+    {ic:'🚶', t:'שער בפיזור', s:'יוצאים עצמאית או עם הורים', who:'שומר / מורה בשער', href:'pizur-scan.html?role=guard'},
+  ]},
+  {g:'מסכי מנהלת', d:'לא סורקים — רואים את התמונה כולה', items:[
+    {ic:'📊', t:'מנהלת — מקלטים', s:'מי בכל מקלט ומי חסר, לפי כיתות', who:'מנהלת', href:'shelter-scan.html?mode=manage'},
+    {ic:'📋', t:'מנהלת — פיזור', s:'הכול במסך אחד, מתעדכן לבד', who:'מנהלת', href:'pizur-scan.html?mode=manage'},
+  ]},
+  {g:'אפליקציה אחת לכל הצוות', d:'המורה בוחרת תפקיד פעם אחת', items:[
+    {ic:'📱', t:'אפליקציית "סורק"', s:'כל הסורקים בכפתור אחד בטלפון', who:'כל הצוות', href:'scan-app.html'},
+  ]},
+];
+const $ = id => document.getElementById(id);
+const abs = h => new URL(h, location.href).href;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+try{ $('to').value = localStorage.getItem('scAdminTo') || ''; }catch(e){}
+
+function msg(it){
+  const name = $('to').value.trim();
+  return (name ? 'שלום ' + name + ',\n' : 'שלום,\n') +
+    'זה הסורק שלך — ' + it.ic + ' ' + it.t + ':\n' + abs(it.href) +
+    '\n\nפותחים בטלפון ומאשרים מצלמה. כדאי לשמור במסך הבית.';
+}
+const waHref = it => 'https://wa.me/?text=' + encodeURIComponent(msg(it));
+
+function toast(t){
+  const el = $('toast'); el.textContent = t; el.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 1800);
+}
+async function copy(text){
+  try{ await navigator.clipboard.writeText(text); toast('✓ הקישור הועתק'); return; }catch(e){}
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); toast('✓ הקישור הועתק'); }catch(e){ toast('לא הצלחתי להעתיק'); }
+  ta.remove();
+}
+
+const ALL = [];
+GROUPS.forEach(g => g.items.forEach(it => ALL.push(it)));
+
+function render(){
+  const q = $('q').value.trim();
+  let html = '';
+  GROUPS.forEach(g => {
+    const items = g.items.filter(it => !q || (it.t + ' ' + it.s + ' ' + it.who + ' ' + g.g).includes(q));
+    if(!items.length) return;
+    html += '<h2>' + esc(g.g) + ' <small>' + esc(g.d) + '</small></h2><div class="grid">';
+    items.forEach(it => {
+      const i = ALL.indexOf(it);
+      html += '<div class="card"><div class="top"><div class="ic">' + it.ic + '</div><div style="min-width:0">' +
+        '<div class="t">' + esc(it.t) + '</div><div class="s">' + esc(it.s) + '</div>' +
+        '<span class="who">מתאים ל: ' + esc(it.who) + '</span></div></div>' +
+        '<div class="url">' + esc(abs(it.href)) + '</div>' +
+        '<div class="btns">' +
+          '<a class="op" href="' + esc(it.href) + '" target="_blank" rel="noopener">פתיחה</a>' +
+          '<a class="wa" data-wa="' + i + '" href="' + esc(waHref(it)) + '" target="_blank" rel="noopener">ווטסאפ</a>' +
+          '<button data-cp="' + i + '">קישור</button>' +
+          '<button data-qr="' + i + '">QR</button>' +
+        '</div></div>';
+    });
+    html += '</div>';
+  });
+  $('list').innerHTML = html || '<div class="none">לא נמצא סורק בשם הזה.</div>';
+}
+
+let cur = null;
+function openQR(it){
+  cur = it;
+  $('mt').textContent = it.ic + ' ' + it.t;
+  $('qr').innerHTML = '';
+  if(window.QRCode) new QRCode($('qr'), {text: abs(it.href), width: 340, height: 340, correctLevel: QRCode.CorrectLevel.M});
+  else $('qr').textContent = abs(it.href);
+  $('mwa').href = waHref(it);
+  $('modal').hidden = false;
+}
+$('mx').onclick = () => $('modal').hidden = true;
+$('modal').onclick = e => { if(e.target.id === 'modal') $('modal').hidden = true; };
+$('mcp').onclick = () => cur && copy(abs(cur.href));
+document.addEventListener('keydown', e => { if(e.key === 'Escape') $('modal').hidden = true; });
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-cp],[data-qr],[data-wa]'); if(!b) return;
+  if(b.dataset.cp) copy(abs(ALL[+b.dataset.cp].href));
+  else if(b.dataset.qr) openQR(ALL[+b.dataset.qr]);
+  else if(b.dataset.wa) b.href = waHref(ALL[+b.dataset.wa]);   // השם העדכני נכנס להודעה
+});
+$('to').addEventListener('input', () => { try{ localStorage.setItem('scAdminTo', $('to').value); }catch(e){} });
+$('q').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
