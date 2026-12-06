@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<!-- גרסה: v73.3 | תאריך: 2026-11-24 | כרטיסי תלמיד: אם השרת לא מאשר את סיסמת הניהול מוצגת הודעה ברורה ולא "אין כרטיסים"
+<!-- גרסה: v73.4 | תאריך: 2026-12-06 | אוטובוס הטכניון (technion-scan.html): תלמידי פיזיקה שנסרקו בעלייה נספרים "🚶 בגיחה" / מחוץ לבית
+     הספר כמו גיחה. נסיעת טכניון מיום קודם שלא נסגרה ("חזרנו") לא נספרת (PATCH).
+     v73.3 | תאריך: 2026-11-24 | כרטיסי תלמיד: אם השרת לא מאשר את סיסמת הניהול מוצגת הודעה ברורה ולא "אין כרטיסים"
      (יחד עם HAKOL-get-class-cards-fix.sql: כל תלמידי הכיתה מופיעים, ו"יב7" = "יב 7") (PATCH).
      v73.2 | תאריך: 2026-11-19 | תזכורת למחנכים: התאמת כיתה בלי תלות ברווח ("ז 1" = "ז1"), והפנייה בהודעה
      בשם המלא כפי שנרשם (ברשימות בית הספר שם המשפחה ראשון) (PATCH).
@@ -969,6 +971,12 @@ const SKEY = 'sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0';
 const TRIPS_SURL = 'https://ohxnrjtdenylcwnszzfq.supabase.co';
 const TRIPS_SKEY = 'sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
 
+/* v73.4 — אוטובוס הטכניון: נסיעה שלא נסגרה מיום קודם לא נחשבת "מחוץ לבית הספר" היום */
+function technionStale(r) {
+    if (!r || !String(r.trip_name || '').startsWith('🧪') || !r.left_school_at) return false;
+    const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' });
+    return d.format(new Date(r.left_school_at)) !== d.format(new Date());
+}
 async function tripsApi(path) {
     try {
         const r = await fetch(TRIPS_SURL + '/rest/v1/' + path, {
@@ -1669,13 +1677,13 @@ async function renderUnifiedSummary(opts) {
         const todayStr = new Date().toISOString().split('T')[0];
         // קריאה משולבת: תלמידים בטיול/גיחה + פרטי הטיולים שמתחילים היום או קודם
         const [tripRecs, activeTrips] = await Promise.all([
-            tripsApi('trip_attendance_status?is_active=eq.true&select=student_id,trip_id,source_type'),
+            tripsApi('trip_attendance_status?is_active=eq.true&select=student_id,trip_id,source_type,trip_name,left_school_at'),
             tripsApi(`trips?is_active=eq.true&start_date=lte.${todayStr}&select=id`)
         ]);
         // סט של מזהי טיולים שכבר התחילו
         const startedTripIds = new Set((activeTrips || []).map(t => String(t.id)));
         (tripRecs || []).forEach(r => {
-            if (!r.student_id) return;
+            if (!r.student_id || technionStale(r)) return;
             const sid = String(r.student_id);
             if (r.source_type === 'gicha') {
                 // גיחה - תמיד פעילה (לא מסננים לפי start_date כי גיחה היא חד-יומית)
@@ -2666,8 +2674,9 @@ async function renderGichaStatusCard(containerId) {
     if (wasExpanded) _expandedTripCards.add(containerId);
 
     // טעינת תלמידים פעילים בגיחה (source_type='gicha', is_active=true)
-    const records = await tripsApi("trip_attendance_status?source_type=eq.gicha&is_active=eq.true&select=student_id,student_name,gicha_id,trip_name,coordinator_name,coordinator_phone,left_school_at&order=left_school_at.desc");
+    let records = await tripsApi("trip_attendance_status?source_type=eq.gicha&is_active=eq.true&select=student_id,student_name,gicha_id,trip_name,coordinator_name,coordinator_phone,left_school_at&order=left_school_at.desc");
 
+    if (records) records = records.filter(r => !technionStale(r));   /* v73.4 */
     if (!records || records.length === 0) {
         card.style.display = 'none';
         return;
