@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<!--
+  דף שיווק — מערכת הנוכחות, השער, הטיולים והחירום, להצעה לבתי ספר נוספים · eshi/emergency/maarechet.html
+  v1.0.0 | 07.12.2026 | פיתוח: רני בן זאב
+  - v1.0.0: דף ראשון. פתיח עם "חדר בקרה" חי (מונים + סריקות מתחלפות), שש המערכות, יום אחד בבית הספר,
+    למה זה עובד, איך מתחילים, ויצירת קשר. פרטי הקשר בראש הסקריפט (CONTACT) — אם הטלפון ריק, כפתור הווטסאפ מוסתר.
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>יודעים איפה כל תלמיד — מערכת לבית הספר</title>
+<meta name="description" content="נוכחות יומית, כרטיס תלמיד ושער, טיולים, סריקות חירום ותיקי ביטחון — מערכת אחת שעובדת כל יום בבית ספר אמיתי.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  occasion-leaning work: a product page a principal forwards to her deputy
+   IDEA   the school's control room — every student counted, live
+   PICTURE a live control panel: big "in school" figure, where-everyone-is bars, a phone scanning a card with events ticking in
+   COLOUR deep olive ground (the school's olive tree), warm paper, scan-green + alert-amber accents
+   TYPE   Rubik 800 display + Assistant text
+   LAYOUT laptop: title right, control panel left, full-bleed olive band; phone: title, panel, CTA */
+:root{
+  --olive:#1f3a2b; --olive2:#2c5240; --leaf:#5f8f4e; --paper:#f7f4ec; --card:#fffdf8; --ink:#17221b; --mut:#59665d;
+  --line:#e3ddcf; --go:#1fae5b; --warn:#f0a020; --stop:#d9443a; --sky:#3b82c4;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Assistant,system-ui,Arial,sans-serif;font-size:17px;line-height:1.55}
+h1,h2,h3,.num{font-family:Rubik,Assistant,system-ui,sans-serif}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(5vw,16px)}
+
+/* nav */
+nav{background:var(--olive);color:#fff}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px}
+.brand{display:flex;align-items:center;gap:10px;font-family:Rubik,Assistant,system-ui,sans-serif;font-weight:700;font-size:18px;text-decoration:none}
+.brand svg{flex:none}
+.navcta{background:#fff;color:var(--olive);font-weight:700;text-decoration:none;padding:8px 16px;border-radius:999px;font-size:15px;white-space:nowrap}
+
+/* hero */
+.hero{background:var(--olive);color:#fff;padding-bottom:56px}
+.hero .wrap{display:grid;grid-template-columns:1fr 1.05fr;gap:44px;align-items:center;padding-top:28px}
+.hero h1{font-size:clamp(36px,5vw,58px);line-height:1.05;letter-spacing:-.02em;margin:0 0 16px;font-weight:800}
+.hero h1 em{font-style:normal;color:#b9e08f}
+.hero p.lead{font-size:19px;opacity:.9;margin:0 0 24px;max-width:34em}
+.ctas{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:17px;padding:13px 22px;border-radius:12px;text-decoration:none;border:2px solid transparent;cursor:pointer}
+.btn.pri{background:#b9e08f;color:var(--olive)}
+.btn.sec{border-color:rgba(255,255,255,.45);color:#fff}
+.proof{margin-top:22px;font-size:15px;opacity:.85;display:flex;gap:8px;align-items:center}
+.proof b{color:#fff}
+
+/* control panel picture */
+.panel{background:#10241a;border-radius:22px;padding:20px;box-shadow:0 30px 60px rgba(0,0,0,.35);display:grid;grid-template-columns:1fr auto;gap:18px;min-width:0}
+.pbig{min-width:0}
+.plabel{font-size:13px;color:#9fb8a7;display:flex;align-items:center;gap:6px}
+.live{width:8px;height:8px;border-radius:50%;background:var(--go);box-shadow:0 0 0 0 rgba(31,174,91,.7);animation:pulse 1.8s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(31,174,91,0)}100%{box-shadow:0 0 0 0 rgba(31,174,91,0)}}
+.bignum{font-size:72px;font-weight:800;line-height:1;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.bigsub{color:#9fb8a7;font-size:14px;margin-bottom:14px}
+.rows{display:flex;flex-direction:column;gap:9px}
+.row{display:grid;grid-template-columns:110px 1fr 40px;gap:8px;align-items:center;font-size:14px}
+.row span:first-child{color:#d6e3da}
+.track{height:10px;background:#21382b;border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:6px;transition:width .8s}
+.row b{text-align:left;font-variant-numeric:tabular-nums}
+.phone{width:168px;background:#0a0f0c;border-radius:26px;padding:10px;border:2px solid #2d4636;align-self:center}
+.screen{background:#f7f4ec;border-radius:18px;height:300px;overflow:hidden;display:flex;flex-direction:column;color:var(--ink)}
+.scanbox{position:relative;margin:12px;height:118px;border-radius:12px;background:#1c2a22;display:grid;place-items:center}
+.scanbox svg{width:70px;height:70px}
+.laser{position:absolute;left:10px;right:10px;height:2px;background:#ff5a4f;box-shadow:0 0 8px #ff5a4f;animation:scan 2.2s ease-in-out infinite}
+@keyframes scan{0%,100%{top:14px}50%{top:100px}}
+.res{margin:0 10px;border-radius:12px;padding:10px;color:#fff;font-size:13px;line-height:1.35;transition:background .3s}
+.res b{display:block;font-size:15px}
+.feed{margin:8px 10px 0;font-size:11.5px;color:var(--mut);display:flex;flex-direction:column;gap:3px}
+.feed div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* strip */
+.strip{background:var(--card);border-bottom:1px solid var(--line)}
+.strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding-block:22px}
+.stat .num{font-size:34px;font-weight:800;color:var(--olive);line-height:1.1}
+.stat div:last-child{color:var(--mut);font-size:15px}
+
+section{padding-block:64px}
+.sh{max-width:760px;margin-bottom:30px}
+.sh h2{font-size:clamp(30px,3.6vw,42px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px;color:var(--olive)}
+.sh p{margin:0;color:var(--mut);font-size:18px}
+
+/* modules */
+.mods{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.mod{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;min-width:0;display:flex;flex-direction:column}
+.mod .mi{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;margin-bottom:12px}
+.mod h3{margin:0 0 6px;font-size:21px}
+.mod p{margin:0 0 12px;color:var(--mut);font-size:16px}
+.mod ul{margin:0;padding:0 18px 0 0;font-size:15.5px}
+.mod li{margin-bottom:4px}
+.mod li::marker{color:var(--leaf)}
+
+/* day timeline */
+.dayband{background:var(--olive);color:#fff}
+.dayband .sh h2{color:#fff}.dayband .sh p{color:#c8d9cd}
+.day{display:grid;grid-template-columns:repeat(5,1fr);gap:0;position:relative}
+.day::before{content:"";position:absolute;top:27px;right:0;left:0;height:3px;background:#3f6b55}
+.step{position:relative;padding-left:14px;min-width:0}
+.dot{width:56px;height:56px;border-radius:50%;background:var(--olive2);border:3px solid #b9e08f;display:grid;place-items:center;font-size:24px;position:relative;z-index:1}
+.step time{display:block;font-family:Rubik,Assistant,system-ui,sans-serif;font-weight:800;font-size:26px;margin:12px 0 2px;color:#b9e08f}
+.step h3{margin:0 0 4px;font-size:18px}
+.step p{margin:0;color:#c8d9cd;font-size:15px}
+
+/* why */
+.why{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 40px}
+.w{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line);min-width:0}
+.w .wi{font-size:24px;flex:none;width:44px;height:44px;border-radius:12px;background:#e9efdf;display:grid;place-items:center}
+.w h3{margin:0 0 2px;font-size:18px}
+.w p{margin:0;color:var(--mut);font-size:16px}
+
+/* start */
+.startgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;counter-reset:s}
+.st{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;min-width:0}
+.st::before{counter-increment:s;content:counter(s);font-family:Rubik,Assistant,system-ui,sans-serif;font-weight:800;font-size:40px;color:var(--leaf);line-height:1;display:block;margin-bottom:8px}
+.st h3{margin:0 0 4px;font-size:18px}
+.st p{margin:0;color:var(--mut);font-size:15.5px}
+
+/* contact */
+.contact{background:#e9efdf}
+.cbox{display:grid;grid-template-columns:1.2fr 1fr;gap:30px;align-items:center}
+.cbox h2{font-size:clamp(30px,3.6vw,44px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px;color:var(--olive)}
+.cbox p{margin:0 0 18px;color:var(--mut);font-size:18px}
+.ccard{background:var(--card);border-radius:18px;padding:22px;border:1px solid var(--line)}
+.ccard .who{font-family:Rubik,Assistant,system-ui,sans-serif;font-weight:700;font-size:22px}
+.ccard .role{color:var(--mut);margin-bottom:14px}
+.ccard .btn{width:100%;justify-content:center;margin-top:8px}
+.btn.wa{background:var(--go);color:#fff}
+.btn.mail{background:var(--olive);color:#fff}
+.cline{font-size:16px;margin-top:10px;color:var(--mut);direction:ltr;text-align:right}
+footer{background:var(--olive);color:#c8d9cd;font-size:14px}
+footer .wrap{padding-block:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+@media (max-width:980px){
+  .hero .wrap{grid-template-columns:1fr}
+  .mods{grid-template-columns:repeat(2,1fr)}
+  .startgrid{grid-template-columns:repeat(2,1fr)}
+  .day{grid-template-columns:1fr;gap:18px}
+  .day::before{top:0;bottom:0;right:27px;left:auto;width:3px;height:auto}
+  .step{display:grid;grid-template-columns:56px 1fr;column-gap:14px;padding:0}
+  .step time{margin:0}
+  .step .dot{grid-row:span 3}
+}
+@media (max-width:640px){
+  .mods,.why,.startgrid,.cbox{grid-template-columns:1fr}
+  .strip .wrap{grid-template-columns:repeat(2,1fr)}
+  .panel{grid-template-columns:1fr;padding:16px}
+  .phone{display:none}
+  .bignum{font-size:60px}
+  .row{grid-template-columns:96px 1fr 34px}
+  .navcta{display:none}
+  section{padding-block:48px}
+}
+@media (prefers-reduced-motion:reduce){.laser,.live{animation:none}}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="brand" href="#top">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="9" fill="#b9e08f"/><rect x="7" y="7" width="8" height="8" rx="2" fill="#1f3a2b"/><rect x="19" y="7" width="8" height="8" rx="2" fill="#1f3a2b"/><rect x="7" y="19" width="8" height="8" rx="2" fill="#1f3a2b"/><path d="M19 23l3 3 6-7" stroke="#1f3a2b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    כל תלמיד, בכל רגע
+  </a>
+  <a class="navcta" href="#contact">לתיאום הדגמה</a>
+</div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+  <div>
+    <h1>המנהלת יודעת <em>איפה כל תלמיד</em> — בכל רגע של היום.</h1>
+    <p class="lead">נוכחות יומית, כרטיס תלמיד בשער, טיולים, סריקות במקלט ובפיזור, ותיקי החירום והביטחון — מערכת אחת, בטלפון של כל איש צוות, שכבר עובדת כל יום בבית ספר אמיתי.</p>
+    <div class="ctas">
+      <a class="btn pri" href="#contact">לתיאום הדגמה ›</a>
+      <a class="btn sec" href="#mods">מה יש במערכת</a>
+    </div>
+    <div class="proof">🌿 <span>פועלת ב<b>בית חינוך גליל מערבי</b> — חטיבת ביניים ותיכון, ז׳–י״ב</span></div>
+  </div>
+
+  <div class="panel" aria-label="דוגמה למסך המנהלת">
+    <div class="pbig">
+      <div class="plabel"><span class="live"></span> סיכום חי · היום</div>
+      <div class="bignum" id="inSchool">797</div>
+      <div class="bigsub">תלמידים בבית הספר עכשיו · <span id="inClass">774</span> בכיתות</div>
+      <div class="rows" id="rows"></div>
+    </div>
+    <div class="phone" aria-hidden="true"><div class="screen">
+      <div class="scanbox">
+        <svg viewBox="0 0 70 70"><g fill="#f7f4ec"><rect x="4" y="4" width="20" height="20" rx="3"/><rect x="46" y="4" width="20" height="20" rx="3"/><rect x="4" y="46" width="20" height="20" rx="3"/><rect x="30" y="8" width="8" height="8"/><rect x="30" y="30" width="10" height="10"/><rect x="46" y="32" width="8" height="8"/><rect x="56" y="46" width="10" height="8"/><rect x="32" y="50" width="8" height="14"/><rect x="46" y="58" width="8" height="8"/></g><g fill="#1c2a22"><rect x="9" y="9" width="10" height="10"/><rect x="51" y="9" width="10" height="10"/><rect x="9" y="51" width="10" height="10"/></g></svg>
+        <div class="laser"></div>
+      </div>
+      <div class="res" id="res"><b>—</b></div>
+      <div class="feed" id="feed"></div>
+    </div></div>
+  </div>
+</div></header>
+
+<div class="strip"><div class="wrap">
+  <div class="stat"><div class="num">~970</div><div>תלמידים עם כרטיס דיגיטלי</div></div>
+  <div class="stat"><div class="num">2 שניות</div><div>סריקה בשער, באוטובוס, במקלט</div></div>
+  <div class="stat"><div class="num">0</div><div>חנויות אפליקציות — נפתח מקישור</div></div>
+  <div class="stat"><div class="num">גם בלי רשת</div><div>סריקות החירום עובדות אופליין</div></div>
+</div></div>
+
+<section id="mods"><div class="wrap">
+  <div class="sh">
+    <h2>שש מערכות, רשימת תלמידים אחת</h2>
+    <p>מעלים פעם אחת את האלפון מהמנב״ס — וכל חלק במערכת עובד על אותה רשימה. אפשר להתחיל מחלק אחד ולהוסיף.</p>
+  </div>
+  <div class="mods">
+    <article class="mod">
+      <div class="mi" style="background:#e3f0dc">📋</div>
+      <h3>נוכחות ומצבת יומית</h3>
+      <p>המחנכים מסמנים בבוקר מהטלפון; המנהלת רואה סיכום חי של כל בית הספר.</p>
+      <ul>
+        <li>מצבת לפי שכבה לרכזי השכבות</li>
+        <li>מי בבית הספר, מי נעדר, מי בטיול או בנסיעה</li>
+        <li>תזכורת בווטסאפ למחנך שעוד לא מילא</li>
+      </ul>
+    </article>
+    <article class="mod">
+      <div class="mi" style="background:#dcebf5">🪪</div>
+      <h3>כרטיס תלמיד ושער</h3>
+      <p>לכל תלמיד כרטיס עם QR בטלפון (מותקן כאפליקציה) או מודפס בגודל כרטיס אשראי.</p>
+      <ul>
+        <li>השומר סורק ביציאה: 🟢 יש אישור · 🔴 אין</li>
+        <li>מאחר שנסרק בכניסה — נרשם ביומן הכיתה עם השעה</li>
+        <li>שחרור תלמיד בידי המחנך, ישר למסך השומר</li>
+      </ul>
+    </article>
+    <article class="mod">
+      <div class="mi" style="background:#f6ead2">🚌</div>
+      <h3>טיולים וגיחות</h3>
+      <p>מהרישום ועד החזרה הביתה — הכול במקום אחד, ומסונכרן לנוכחות.</p>
+      <ul>
+        <li>אישורי הורים דיגיטליים עם חתימה</li>
+        <li>חלוקה לאוטובוסים ולחדרים, תלמידים משבצים את עצמם</li>
+        <li>קריאת שמות באוטובוס, והמנהלת רואה מי בחוץ</li>
+      </ul>
+    </article>
+    <article class="mod">
+      <div class="mi" style="background:#f7dcd8">🚨</div>
+      <h3>סריקות בחירום</h3>
+      <p>באזעקה, ברעידת אדמה ובפיזור — סורקים כרטיסים ויודעים מי חסר.</p>
+      <ul>
+        <li>מקלט · נקודת כינוס · אוטובוסי פיזור · שער</li>
+        <li>עובד בלי אינטרנט; הנתונים עוברים למנהלת ב-QR</li>
+        <li>מסך מנהלת: מי חסר, לפי כיתה ולפי תלמיד</li>
+      </ul>
+    </article>
+    <article class="mod">
+      <div class="mi" style="background:#e6e1f2">📁</div>
+      <h3>תיקי חירום וביטחון</h3>
+      <p>התיקים שמשרד החינוך דורש — דיגיטליים, מתעדכנים מטופס, מודפסים בלחיצה.</p>
+      <ul>
+        <li>תיק צל״ח, תיק נתונים ושטח ביטחון וחירום</li>
+        <li>נוהל פינוי ופיזור, תיק מתקן קולט</li>
+        <li>"התפקידים שלי" — כל מורה רואה מה עליו לעשות</li>
+      </ul>
+    </article>
+    <article class="mod">
+      <div class="mi" style="background:#dff1ec">🧪</div>
+      <h3>נסיעות קבועות</h3>
+      <p>קבוצה שיוצאת כל שבוע ללמוד מחוץ לבית הספר — נסרקת בעלייה לאוטובוס.</p>
+      <ul>
+        <li>מי עלה, כמה יצאו, מי עוד לא</li>
+        <li>נספרים "מחוץ לבית הספר" בסיכום של המנהלת</li>
+        <li>"חזרנו" בלחיצה אחת</li>
+      </ul>
+    </article>
+  </div>
+</div></section>
+
+<section class="dayband"><div class="wrap">
+  <div class="sh">
+    <h2>יום אחד בבית הספר</h2>
+    <p>כל אחד עושה פעולה אחת קטנה בטלפון — והתמונה אצל המנהלת שלמה.</p>
+  </div>
+  <div class="day">
+    <div class="step"><div class="dot">📋</div><time>07:50</time><h3>נוכחות בכיתה</h3><p>המחנכת מסמנת מהטלפון. מי שלא מילא — מקבל תזכורת.</p></div>
+    <div class="step"><div class="dot">🚪</div><time>08:25</time><h3>מאחר בשער</h3><p>השומר סורק את הכרטיס; התלמיד מופיע ביומן הכיתה עם שעת הכניסה.</p></div>
+    <div class="step"><div class="dot">🚌</div><time>10:00</time><h3>יוצאים לנסיעה</h3><p>אחראי האוטובוס סורק בעלייה. המנהלת רואה כמה מחוץ לבית הספר.</p></div>
+    <div class="step"><div class="dot">🟢</div><time>12:40</time><h3>שחרור מוקדם</h3><p>המחנך משחרר; בשער הסריקה ירוקה. בלי אישור — אדומה.</p></div>
+    <div class="step"><div class="dot">🚨</div><time>אזעקה</time><h3>במקלט</h3><p>אחראי המקלט סורק את מי שנכנס — גם בלי רשת. המנהלת רואה מי חסר.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="sh">
+    <h2>למה זה עובד בשטח</h2>
+    <p>נבנה בתוך בית ספר, מול השומר, המחנכים והמנהלת — לא במשרד.</p>
+  </div>
+  <div class="why">
+    <div class="w"><div class="wi">📱</div><div><h3>כל טלפון, בלי התקנה מחנות</h3><p>כל תפקיד מקבל קישור משלו — בווטסאפ או ב-QR — ונפתח ישר על המסך שלו.</p></div></div>
+    <div class="w"><div class="wi">📶</div><div><h3>עובד גם כשהרשת נופלת</h3><p>סריקות החירום נשמרות בטלפון ועוברות למנהלת ב-QR כשאין אינטרנט.</p></div></div>
+    <div class="w"><div class="wi">🔒</div><div><h3>מינימום מידע אישי</h3><p>בלי תעודות זהות. הצהרת בריאות נשמרת כ"יש / אין" בלבד, בלי פירוט.</p></div></div>
+    <div class="w"><div class="wi">🧭</div><div><h3>מסך פשוט לכל תפקיד</h3><p>השומר רואה רק סורק. אחראי המקלט — כפתור אחד גדול. המנהלת — את כל התמונה.</p></div></div>
+    <div class="w"><div class="wi">🔁</div><div><h3>הדרך הישנה ממשיכה לעבוד</h3><p>אם הסורק לא זמין, השחרור והרישום הידני ממשיכים לעבוד במקביל.</p></div></div>
+    <div class="w"><div class="wi">🛠️</div><div><h3>מותאם לבית הספר שלכם</h3><p>שמות המקלטים, נקודות הכינוס, הכיתות והתפקידים — לפי המבנה שלכם.</p></div></div>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="sh">
+    <h2>איך מתחילים</h2>
+    <p>תוך שבועות ספורים המערכת עובדת אצלכם.</p>
+  </div>
+  <div class="startgrid">
+    <div class="st"><h3>שיחת היכרות</h3><p>מה חשוב לכם קודם: נוכחות, שער, טיולים או חירום.</p></div>
+    <div class="st"><h3>העלאת האלפון</h3><p>קובץ Excel מהמנב״ס לכל שכבה — וזו רשימת התלמידים של כל המערכת.</p></div>
+    <div class="st"><h3>כרטיסים לתלמידים</h3><p>קישור כיתתי לכל מחנך; התלמידים מפעילים בטלפון. אפשר גם להדפיס.</p></div>
+    <div class="st"><h3>הדרכה וליווי</h3><p>הדרכה קצרה לכל תפקיד, וליווי בשבועות הראשונים.</p></div>
+  </div>
+</div></section>
+
+<section class="contact" id="contact"><div class="wrap cbox">
+  <div>
+    <h2>רוצים לראות את זה עובד?</h2>
+    <p>הדגמה של חצי שעה — על הטלפון, עם המסכים האמיתיים של השומר, המחנך והמנהלת.</p>
+  </div>
+  <div class="ccard">
+    <div class="who" id="cName"></div>
+    <div class="role" id="cRole"></div>
+    <a class="btn wa" id="cWa" target="_blank" rel="noopener" hidden>💬 שליחת הודעה בווטסאפ</a>
+    <a class="btn mail" id="cMail" hidden>✉️ שליחת מייל</a>
+    <div class="cline" id="cPhone"></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <span>פיתוח: רני בן זאב</span>
+  <span>נבנה ופועל בבית חינוך גליל מערבי</span>
+</div></footer>
+
+<script>
+/* ===== פרטי קשר — לעדכן כאן ===== */
+const CONTACT = {
+  name:  'רני בן זאב',
+  role:  'מפתח המערכת · מורה ורכז בבית חינוך גליל מערבי',
+  phone: '',          // למשל '0501234567' — ריק = בלי כפתור ווטסאפ
+  email: ''           // למשל 'name@example.com' — ריק = בלי כפתור מייל
+};
+
+const $ = id => document.getElementById(id);
+$('cName').textContent = CONTACT.name;
+$('cRole').textContent = CONTACT.role;
+if (CONTACT.phone) {
+  const intl = CONTACT.phone.replace(/\D/g,'').replace(/^0/,'972');
+  $('cWa').href = 'https://wa.me/' + intl + '?text=' + encodeURIComponent('שלום, אשמח לשמוע על המערכת לבית הספר שלנו ולתאם הדגמה.');
+  $('cWa').hidden = false;
+  $('cPhone').textContent = CONTACT.phone;
+}
+if (CONTACT.email) {
+  $('cMail').href = 'mailto:' + CONTACT.email + '?subject=' + encodeURIComponent('הדגמה של המערכת לבית הספר');
+  $('cMail').hidden = false;
+  $('cPhone').textContent = [CONTACT.phone, CONTACT.email].filter(Boolean).join(' · ');
+}
+
+/* ===== חדר הבקרה — דוגמה (שמות בדויים) ===== */
+const ROWS = [
+  {k:'נוכחים בכיתות', v:774, c:'#1fae5b'},
+  {k:'נכנסו באיחור', v:23,  c:'#3b82c4'},
+  {k:'בטיול / גיחה',  v:64,  c:'#f0a020'},
+  {k:'בנסיעה קבועה',  v:18,  c:'#b98be0'},
+  {k:'שוחררו הביתה',  v:9,   c:'#9fb8a7'},
+];
+function drawRows(){
+  const MAX = Math.max(...ROWS.slice(1).map(r => r.v)) * 1.15;
+  $('rows').innerHTML = ROWS.slice(1).map(r =>
+    '<div class="row"><span>'+r.k+'</span><div class="track"><i style="width:'+Math.max(2,r.v/MAX*100)+'%;background:'+r.c+'"></i></div><b>'+r.v+'</b></div>').join('');
+  $('inSchool').textContent = ROWS[0].v + ROWS[1].v;
+  $('inClass').textContent = ROWS[0].v;
+}
+const EV = [
+  {t:'כניסה באיחור', n:'נועה לוי · ט׳ 2', s:'08:14 · נרשם ביומן הכיתה', c:'#3b82c4', row:1},
+  {t:'יציאה מאושרת', n:'יונתן כהן · י״א 4', s:'שוחרר ע״י המחנכת', c:'#1fae5b', row:4},
+  {t:'עלה לאוטובוס', n:'מאיה אברהם · י׳ 1', s:'נסיעה קבועה · 18 עלו', c:'#8e5fc4', row:3},
+  {t:'אין אישור יציאה', n:'עומר פרץ · ח׳ 3', s:'השומר לא מוציא', c:'#d9443a', row:-1},
+  {t:'נסרק במקלט', n:'שירה מזרחי · י״ב 6', s:'מקלט ספרייה · אופליין', c:'#f0a020', row:-1},
+];
+let ei = 0; const feed = [];
+function tick(){
+  const e = EV[ei++ % EV.length];
+  $('res').style.background = e.c;
+  $('res').innerHTML = '<b>'+e.t+'</b>'+e.n+'<br>'+e.s;
+  feed.unshift(e.n.split(' · ')[0] + ' — ' + e.t); feed.length = Math.min(feed.length, 4);
+  $('feed').innerHTML = feed.map(f => '<div>'+f+'</div>').join('');
+  if (e.row >= 0) { ROWS[e.row].v++; if (e.row !== 1) ROWS[0].v--; drawRows(); }
+}
+drawRows(); tick();
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(tick, 2600);
+</script>
+</body>
+</html>
