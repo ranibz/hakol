@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- v1.1.0: קישור ישיר לכל מושג (#שם-המושג) + כפתור "סרטון 2 דקות" למושגים שיש להם סרטון.
+<!-- v1.1.1: מושג בלי זירה בטבלה מוצג בסוף עם תג אפור "ללא זירה"; התג "▶ 2 דק׳" הוחלף ב"▶ שתי דקות על".
+     v1.1.0: קישור ישיר לכל מושג (#שם-המושג) + כפתור "סרטון 2 דקות" למושגים שיש להם סרטון.
      אגרון: נטען דינמית מטבלת concepts ב-Supabase (project matalot). עריכה בטבלה מתעדכנת כאן ובכל הזירות. -->
 <html lang="he" dir="rtl">
 <head>
@@ -69,6 +70,7 @@
         .tag-7 { background-color: #d50000; }
         .tag-8 { background-color: #2e7d32; }
         .tag-9 { background-color: #d81b60; }
+        .tag-none { background-color: #9e9e9e; }
         .hidden { display: none; }
 
         /* v1.1.0: קישור ישיר למושג + סרטון 2 דקות */
@@ -4440,12 +4442,13 @@
       const KEY = "sb_publishable_vJ768fOwYWiDWeYsBBR45g_4NM4s55p";
       const ZONE_ORDER = ["al","1","2","3","4","5","6","7","8","9"];
       function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-      function shortLabel(z){ return z === "al" ? "זירת העל" : "זירה " + z; }
+      function known(z){ return ZONE_ORDER.indexOf(z) !== -1; }
+      function shortLabel(z){ return !known(z) ? "ללא זירה" : z === "al" ? "זירת העל" : "זירה " + z; }
       function cardHTML(r){
         return '<div class="concept-card" data-zone="' + esc(r.zone) + '">' +
           '<div class="concept-header" onclick="toggleConcept(this)">' +
             '<div class="tags-wrapper">' +
-              '<span class="zira-tag tag-' + esc(r.zone) + '">' + shortLabel(r.zone) + '</span>' +
+              '<span class="zira-tag tag-' + (known(r.zone) ? esc(r.zone) : 'none') + '">' + shortLabel(r.zone) + '</span>' +
               '<span class="concept-name">' + esc(r.term) + '</span>' +
             '</div>' +
             '<span class="arrow">▼</span>' +
@@ -4462,8 +4465,10 @@
           if (!res.ok) return;                       // גיבוי: הכרטיסים הסטטיים נשארים
           const rows = await res.json();
           if (!Array.isArray(rows) || rows.length === 0) return;
+          rows.forEach(function(r){ r.zone = String(r.zone == null ? "" : r.zone).trim(); });
           rows.sort(function(a,b){
-            const za = ZONE_ORDER.indexOf(a.zone), zb = ZONE_ORDER.indexOf(b.zone);
+            // מושג בלי זירה (או עם זירה לא מוכרת) עובר לסוף הרשימה ולא לראשה
+            const za = known(a.zone) ? ZONE_ORDER.indexOf(a.zone) : 99, zb = known(b.zone) ? ZONE_ORDER.indexOf(b.zone) : 99;
             if (za !== zb) return za - zb;
             return (a.term||"").localeCompare(b.term||"", "he");
           });
@@ -4544,11 +4549,11 @@
             const a = document.createElement("a");
             a.className = "ct-btn ct-two";
             a.href = "../2min/" + folder + "/index.html";
-            a.textContent = "▶ סרטון 2 דקות";
+            a.textContent = "▶ שתי דקות על המושג";
             tools.appendChild(a);
             const badge = document.createElement("span");
             badge.className = "two-badge";
-            badge.textContent = "▶ 2 דק׳";
+            badge.textContent = "▶ שתי דקות על";
             nameEl.parentElement.appendChild(badge);
           }
           const b = document.createElement("button");
