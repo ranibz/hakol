@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- אגרון: נטען דינמית מטבלת concepts ב-Supabase (project matalot). עריכה בטבלה מתעדכנת כאן ובכל הזירות. -->
+<!-- v1.1.0: קישור ישיר לכל מושג (#שם-המושג) + כפתור "סרטון 2 דקות" למושגים שיש להם סרטון.
+     אגרון: נטען דינמית מטבלת concepts ב-Supabase (project matalot). עריכה בטבלה מתעדכנת כאן ובכל הזירות. -->
 <html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
@@ -69,6 +70,15 @@
         .tag-8 { background-color: #2e7d32; }
         .tag-9 { background-color: #d81b60; }
         .hidden { display: none; }
+
+        /* v1.1.0: קישור ישיר למושג + סרטון 2 דקות */
+        .concept-card { scroll-margin-top: 150px; }
+        .concept-card.flash { box-shadow: 0 0 0 3px #fbc02d, 0 4px 14px rgba(0,0,0,.15); }
+        .two-badge { font-size: 0.7rem; background: #e8eaf6; color: #303f9f; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+        .concept-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+        .ct-btn { font-family: 'Rubik', sans-serif; font-size: 0.9rem; border: none; border-radius: 20px; padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+        .ct-two { background: var(--accent-color); color: #fff; font-weight: 600; }
+        .ct-link { background: #eee; color: #333; }
     </style>
 </head>
 <body>
@@ -4458,6 +4468,9 @@
             return (a.term||"").localeCompare(b.term||"", "he");
           });
           list.innerHTML = rows.map(cardHTML).join("");
+          // הכרטיסים הסטטיים יושבים מחוץ ל-conceptsList; אחרי טעינה מוצלחת מסירים אותם כדי שלא יוצגו פעמיים
+          document.querySelectorAll(".concept-card").forEach(function(c){ if (!list.contains(c)) c.remove(); });
+          if (window.agronEnhance) window.agronEnhance();
         } catch (e) { /* גיבוי שקט: נשארים הכרטיסים הסטטיים */ }
       }
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load);
@@ -4465,5 +4478,119 @@
     })();
     </script>
 
+    <!-- v1.1.0: קישור ישיר למושג (#שם-המושג) וכפתור "סרטון 2 דקות". רץ על הכרטיסים הסטטיים ושוב אחרי טעינה מ-Supabase -->
+    <script>
+    (function () {
+      // נרמול שם מושג: בלי סוגריים, ניקוד, גרשיים ומקפים
+      function norm(s) {
+        return (s || "").replace(/\([^)]*\)/g, " ").replace(/[֑-ׇ]/g, "")
+          .replace(/["״׳'`]/g, "").replace(/[-–־\/]/g, " ").replace(/\s+/g, " ").trim();
+      }
+      function slug(s) { return norm(s).replace(/[?,.:!]/g, "").replace(/ /g, "-"); }
+
+      // מושג -> תיקיית "2 דקות" (../2min/<תיקייה>/)
+      const TWO = {
+        "אושיות רשת":"social_media_influencers","FOMO":"fomo_media","פומו חרדת החמצה FOMO":"fomo_media",
+        "אחריותיות התקשורת":"achrayutiyut","אימפריאליזם תרבותי":"cultural_imperialism","אירוע מדיה":"media_event",
+        "אלגוריתם":"algorithm","אמריקניזציה":"cultural_imperialism","אקטיביזם חברתי":"social_activism_media",
+        "אתיקה עיתונאית":"journalistic_ethics","בינה מלאכותית":"artificial_intelligence",
+        "גישת השימושים והסיפוקים":"uses_and_gratifications","גלובליזציה":"globalization_and_culture",
+        "גלוקליזציה":"glocalization","לוקליזציה":"glocalization","דטרמיניזם טכנולוגי":"technological_determinism",
+        "דנוטציה קונוטציה":"denotation_connotation_media","דנוטציה קונוציה":"denotation_connotation_media",
+        "הגיון מעקבי":"surveillance_logic_media","הון דיגיטלי":"digital_capital_divide","פער דיגיטלי":"digital_capital_divide",
+        "הטיה":"media_bias","הכחדה סימבולית":"symbolic_annihilation","המגבלות על חופש הביטוי":"freedom_of_speech",
+        "חופש ביטוי":"freedom_of_speech","זהות היברידית":"hybrid_identity_media","זכות הציבור לדעת":"public_right_to_know",
+        "חדשות קשות חדשות רכות":"hard_soft_news","חמשת המ מים":"five_ws","חמשת הממים":"five_ws",
+        "יחסי הון שלטון עיתון או הון שלטון תקשורת":"capital_power_media","ייצוג":"representation_media",
+        "ייצוג מגדרי":"representation_media","כפר גלובלי":"global_village","לאומיות":"national_identity_media",
+        "מהגרים דיגיטליים ילידים דיגיטליים":"digital_natives_immigrants","מודל פיסק":"fiske_model",
+        "מודלים של תקשורת":"communication_models","מועצת העיתונות":"press_council_ethics",
+        "תקנון האתיקה של מועצת העיתונות":"press_council_ethics","מסגור":"framing_media",
+        "חיברות סוציאליזציה":"socialization_media","סטריאוטיפ":"stereotypes_media","ספירלת השתיקה":"spiral_of_silence",
+        "עיתונאי פרקליט עיתונאי שומר סף":"journalist_models","עיתונות חוקרת":"investigative_journalism",
+        "עיתונות עצמאית":"independent_journalism","פוליטיקה של זהויות":"identity_politics",
+        "תקינות פוליטית":"political_correctness","תרבות הביטול":"pc_cancel_culture","פוסט אמת":"post_truth",
+        "פייק ניוז":"fake_news","פייק ניוז, דיפ פייק ובוטים":"deep_fake_media","פלורליזם":"pluralism",
+        "פרסום":"ad_campaigns_types","סוגי קמפיין פרסומי":"ad_campaigns_types","קביעת סדר יום":"agenda_setting_media",
+        "ערך חדשותי":"news_values","רייטינג":"rating_measurement","רשות רביעית":"media_fourth_estate",
+        "רשתות חברתיות":"social_networks_effects","שיווק דיגיטלי":"digital_marketing_overview",
+        "תיאוריות של אלימות":"media_violence_theories","תיאוריית מרכז ופריפריה":"center_periphery",
+        "תפקידי התקשורת":"media_functions","תקשורת בינאישית תקשורת המונים":"mass_vs_interpersonal_communication",
+        "תקשורת ואחריות חברתית":"social_responsibility_media","תקשורת מסחרית":"commercial_vs_public_media",
+        "שידור ציבורי":"public_broadcasting","בעלויות צולבות":"cross_ownership_media","תקשורת מגוייסת":"mobilized_media",
+        "מרכיבי תהליך התקשורת":"communication_process_components","טשטוש גבולות בתקשורת הדיגיטלית":"tishtoosh",
+        "עיתונות מגזרית":"sectorial_media","הבנייה חברתית של המציאות":"social_construction_media",
+        "צילום עיתונות":"photojournalism","צילום אייקוני":"iconic_photography",
+        "צילום הלם סבל מרחוק עייפות מחמלה":"shock_photography","אובדן הילדות":"loss_of_childhood",
+        "אלימות, בריונות והסתה בתקשורת וברשת":"cyberbullying","סוגי פניית מסר":"rational_emotional_appeal"
+      };
+      const TWO_N = {};
+      Object.keys(TWO).forEach(function (k) { TWO_N[norm(k)] = TWO[k]; });
+
+      function linkFor(card) { return location.origin + location.pathname + "#" + encodeURIComponent(card.dataset.slug); }
+
+      function enhance() {
+        document.querySelectorAll(".concept-card").forEach(function (card) {
+          const nameEl = card.querySelector(".concept-name");
+          const body = card.querySelector(".concept-body");
+          if (!nameEl || !body || card.dataset.enh) return;
+          card.dataset.enh = "1";
+          const name = nameEl.textContent;
+          card.dataset.slug = slug(name);
+          const folder = TWO_N[norm(name)];
+          const tools = document.createElement("div");
+          tools.className = "concept-tools";
+          if (folder) {
+            const a = document.createElement("a");
+            a.className = "ct-btn ct-two";
+            a.href = "../2min/" + folder + "/index.html";
+            a.textContent = "▶ סרטון 2 דקות";
+            tools.appendChild(a);
+            const badge = document.createElement("span");
+            badge.className = "two-badge";
+            badge.textContent = "▶ 2 דק׳";
+            nameEl.parentElement.appendChild(badge);
+          }
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "ct-btn ct-link";
+          b.textContent = "🔗 העתק קישור למושג";
+          b.addEventListener("click", function (e) {
+            e.stopPropagation();
+            const url = linkFor(card);
+            const done = function () { b.textContent = "✓ הקישור הועתק"; setTimeout(function () { b.textContent = "🔗 העתק קישור למושג"; }, 2000); };
+            try { history.replaceState(null, "", "#" + encodeURIComponent(card.dataset.slug)); } catch (err) {}
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(url).then(done, function () { window.prompt("העתיקו את הקישור:", url); });
+            } else { window.prompt("העתיקו את הקישור:", url); }
+          });
+          tools.appendChild(b);
+          body.insertBefore(tools, body.firstChild);
+        });
+        openFromHash();
+      }
+
+      // פתיחת המושג שבכתובת (#שם-המושג)
+      function openFromHash() {
+        let h = "";
+        try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+        if (!h) return;
+        const want = slug(h.replace(/-/g, " "));
+        const card = Array.prototype.find.call(document.querySelectorAll(".concept-card"), function (c) { return c.dataset.slug === want; });
+        if (!card) return;
+        const all = document.querySelector(".filter-btn");
+        if (card.classList.contains("hidden") && all && window.filterByZone) window.filterByZone("all", all);
+        card.classList.add("open");
+        card.classList.add("flash");
+        setTimeout(function () { card.classList.remove("flash"); }, 2500);
+        setTimeout(function () { card.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+      }
+
+      window.agronEnhance = enhance;
+      window.addEventListener("hashchange", openFromHash);
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", enhance);
+      else enhance();
+    })();
+    </script>
 </body>
 </html>
