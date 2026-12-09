@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- v1.1.1: מושג בלי זירה בטבלה מוצג בסוף עם תג אפור "ללא זירה"; התג "▶ 2 דק׳" הוחלף ב"▶ שתי דקות על".
+<!-- v1.2.0: מושג יכול להשתייך לכמה זירות (zone="al,3,5") — תג לכל זירה ומופיע בסינון של כל אחת.
+     v1.1.1: מושג בלי זירה בטבלה מוצג בסוף עם תג אפור "ללא זירה"; התג "▶ 2 דק׳" הוחלף ב"▶ שתי דקות על".
      v1.1.0: קישור ישיר לכל מושג (#שם-המושג) + כפתור "סרטון 2 דקות" למושגים שיש להם סרטון.
      אגרון: נטען דינמית מטבלת concepts ב-Supabase (project matalot). עריכה בטבלה מתעדכנת כאן ובכל הזירות. -->
 <html lang="he" dir="rtl">
@@ -4425,7 +4426,7 @@
                 if (zone === 'all') {
                     card.classList.remove('hidden');
                 } else {
-                    if (card.getAttribute('data-zone') === zone) {
+                    if ((card.getAttribute('data-zone') || '').split(',').indexOf(zone) !== -1) {
                         card.classList.remove('hidden');
                     } else {
                         card.classList.add('hidden');
@@ -4443,12 +4444,16 @@
       const ZONE_ORDER = ["al","1","2","3","4","5","6","7","8","9"];
       function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
       function known(z){ return ZONE_ORDER.indexOf(z) !== -1; }
+      // שדה zone יכול להכיל כמה זירות מופרדות בפסיק (למשל "al,3,5"): תג לכל זירה, והמושג מופיע בסינון של כל אחת
+      function zonesOf(v){ const zs = String(v == null ? "" : v).split(",").map(function(z){ return z.trim(); }).filter(known);
+        zs.sort(function(a,b){ return ZONE_ORDER.indexOf(a) - ZONE_ORDER.indexOf(b); }); return zs.length ? zs : [""]; }
+      function firstZone(v){ return ZONE_ORDER.indexOf(zonesOf(v)[0]); }
       function shortLabel(z){ return !known(z) ? "ללא זירה" : z === "al" ? "זירת העל" : "זירה " + z; }
       function cardHTML(r){
         return '<div class="concept-card" data-zone="' + esc(r.zone) + '">' +
           '<div class="concept-header" onclick="toggleConcept(this)">' +
             '<div class="tags-wrapper">' +
-              '<span class="zira-tag tag-' + (known(r.zone) ? esc(r.zone) : 'none') + '">' + shortLabel(r.zone) + '</span>' +
+              zonesOf(r.zone).map(function(z){ return '<span class="zira-tag tag-' + (known(z) ? esc(z) : 'none') + '">' + shortLabel(z) + '</span>'; }).join('') +
               '<span class="concept-name">' + esc(r.term) + '</span>' +
             '</div>' +
             '<span class="arrow">▼</span>' +
@@ -4465,10 +4470,10 @@
           if (!res.ok) return;                       // גיבוי: הכרטיסים הסטטיים נשארים
           const rows = await res.json();
           if (!Array.isArray(rows) || rows.length === 0) return;
-          rows.forEach(function(r){ r.zone = String(r.zone == null ? "" : r.zone).trim(); });
+          rows.forEach(function(r){ r.zone = zonesOf(r.zone).join(","); });
           rows.sort(function(a,b){
             // מושג בלי זירה (או עם זירה לא מוכרת) עובר לסוף הרשימה ולא לראשה
-            const za = known(a.zone) ? ZONE_ORDER.indexOf(a.zone) : 99, zb = known(b.zone) ? ZONE_ORDER.indexOf(b.zone) : 99;
+            const za = firstZone(a.zone), zb = firstZone(b.zone); if (za === -1 || zb === -1) { if (za !== zb) return za === -1 ? 1 : -1; }
             if (za !== zb) return za - zb;
             return (a.term||"").localeCompare(b.term||"", "he");
           });
