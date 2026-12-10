@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# tools/official-sync.py · v1.0.0 · 2026-12-10 · הכול בכף
+# tools/official-sync.py · v1.0.1 · 2026-12-10 · הכול בכף
+# v1.0.1 · המפתח מנוקה מרווחים וירידת שורה (ההרצה הראשונה נכשלה: Invalid header value).
 # מסנכרן את "החומר הרשמי" לטבלת official_sources בסופרבייס (פרויקט matalot, שבו נמצא האגרון):
 #   ⬛ zone   — הטקסט של דפי הזירות (zirot/zira1…9.html, ziratal1.html)
 #   ⬛ dict   — הסברי המושגים של הזירות (zirot/dictionary.js)
@@ -55,8 +56,8 @@ def rows():
     return out
 
 def api(method, path, body=None, prefer=None):
-    url = os.environ['SUPABASE_URL'].rstrip('/') + '/rest/v1/' + path
-    key = os.environ['SUPABASE_SERVICE_KEY']
+    url = os.environ['SUPABASE_URL'].strip().rstrip('/') + '/rest/v1/' + path
+    key = os.environ['SUPABASE_SERVICE_KEY'].strip()   # v1.0.1 · הסוד נשמר עם ירידת שורה בסוף
     h = {'apikey': key, 'Content-Type': 'application/json'}
     if not key.startswith('sb_'): h['Authorization'] = 'Bearer ' + key   # מפתח JWT ישן (service_role)
     if prefer: h['Prefer'] = prefer
