@@ -1,5 +1,11 @@
 <!DOCTYPE html>
-<!-- גרסה: v73.5 | תאריך: 2026-12-15 | רני: "כל אירוע שנרשם (ב'תלמידים בחוץ' — לא בשיעור / תלבושת / משמעת) יקפוץ למחנך כשהוא
+<!-- גרסה: v73.6 | תאריך: 2026-12-15 | רני: "כשמחנך מקריא שמות בבוקר, שתהיה לו אפשרות בולטת לסמן תלבושת".
+     בנוכחות היומית, ליד כל תלמיד כפתור 👕 גדול בצד שמאל של השורה (לא משנה נוכח/חסר). לחיצה = "בלי תלבושת היום":
+     נרשם ב-outside_log (פרויקט הטיולים, kinds={uniform}, period=0, note "סומן בהקראת השמות") — אותה טבלה של "תלמידים בחוץ",
+     כך שרכזת השכבה רואה את זה ב"היום"/"סיכום", ומורה אחר שינסה לרשום תלבושת יקבל "האירוע כבר נרשם".
+     נרשם עם homeroom_seen_at, אז לא קופץ למחנך כ"דיווח חדש". לחיצה שנייה מבטלת (רק רישום של הקראת השמות; רישום של
+     הרכזת מוצג נעול). מונה "👕 X בלי תלבושת" מעל הרשימה. בלי שינוי SQL — דורש outside-log-v3 שכבר רץ (MINOR).
+     גרסה: v73.5 | תאריך: 2026-12-15 | רני: "כל אירוע שנרשם (ב'תלמידים בחוץ' — לא בשיעור / תלבושת / משמעת) יקפוץ למחנך כשהוא
      יפתח את כיתתו ברישום נוכחות בבוקר". בפתיחת כיתה בנוכחות היומית: חלון "📣 דיווחים על תלמידי הכיתה" — כל רישום מ-14 הימים
      האחרונים שהמחנך עוד לא אישר (outside_log בפרויקט הטיולים, homeroom_seen_at ריק), עם תאריך, שיעור, סוג ופירוט.
      "✓ קראתי" מסמן אותם (homeroom_seen_at) והם לא קופצים שוב; פס "📣 דיווחים" בראש הכיתה פותח את כל 14 הימים.
@@ -236,6 +242,12 @@
         .student-tap.absent-today:hover { background: #7f8c8d; }
         .student-tap.absent-today .late-hint { font-size: 0.7rem; opacity: 0.85; font-weight: 400; }
         .student-tap .gate-entry { display: block; font-size: 0.8rem; font-weight: 600; opacity: 0.95; margin-top: 4px; }
+        .student-tap.has-uni { position: relative; padding-left: 78px; }
+        .uni-btn { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 62px; min-height: 52px; border-radius: 12px; border: 2px dashed #a5b4fc; background: #eef2ff; color: #3730a3; font: inherit; font-size: .72rem; font-weight: 800; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; padding: 3px; }
+        .uni-btn .ui { font-size: 1.45rem; line-height: 1; }
+        .uni-btn.on { background: #4338ca; color: #fff; border: 2px solid #312e81; box-shadow: 0 0 0 3px rgba(67,56,202,.3); }
+        .uni-btn.lock { opacity: .85; cursor: default; }
+        .uni-count { background: #eef2ff; color: #3730a3; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
         .student-tap.left-school { background: #e67e22; cursor: default; display: flex; justify-content: space-between; align-items: center; border-color: transparent; }
         
         .btn-mark { padding: 10px 18px; border: none; border-radius: 20px; font-weight: 700; cursor: pointer; font-size: 0.9rem; }
@@ -721,6 +733,7 @@
             </div>
             <p style="color:#7f8c8d; margin-bottom:15px;">סמן את התלמידים שהגיעו היום לבית הספר</p>
             <div id="olStrip" class="ol-strip" style="display:none" onclick="olOpen(false)"></div>
+            <div id="uniCount" class="uni-count"></div>
             <div id="attendanceStudentList"></div>
             <button class="btn-finish" onclick="finishAttendance()">
                 <span class="material-icons-round">check_circle</span> סיום נוכחות
@@ -1030,7 +1043,7 @@ async function olLoad(cls) {
 }
 function olWhen(r) {
     const d = new Date(r.seen_at), f = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-    return f.format(d) + (r.period ? ' · שיעור ' + r.period : ' · הפסקה');
+    return f.format(d) + (r.period ? ' · שיעור ' + r.period : r.period === 0 ? ' · הקראת שמות בבוקר' : ' · הפסקה');
 }
 function olItem(r) {
     const k = (Array.isArray(r.kinds) && r.kinds.length ? r.kinds : ['outside']).map(x => `<span class="ol-k ol-${olEsc(x)}">${olEsc(OL_KINDS[x] || x)}</span>`).join('');
@@ -2464,7 +2477,7 @@ async function renderAttendanceClass() {
                 row.innerHTML = `<span>${student.name}</span><span style="font-size:0.85rem;font-weight:600;">🚪 שוחרר ב-${releaseTime}</span>`;
                 // אין onclick - התלמיד נעול
             } else {
-                row.className = 'student-tap' + (isPresent ? ' tapped' : ' not-marked');
+                row.className = 'student-tap has-uni' + (isPresent ? ' tapped' : ' not-marked');
                 row.innerHTML = attendanceTileHTML(id, student.name);
                 row.dataset.late = lateArrivals[id] || '';
                 row.dataset.sid = id;
@@ -2474,12 +2487,75 @@ async function renderAttendanceClass() {
             list.appendChild(row);
         });
     olCheck(activeClass);   /* v73.5 */
+    uniPaint(); uniLoad(activeClass);   /* v73.6 */
 }
 
 // v67: תוכן שורת תלמיד — שם, ואם נכנס בשער גם שעת הכניסה
 function attendanceTileHTML(id, name) {
     const t = lateArrivals[id];
-    return t ? `<span>${name}</span><span class="gate-entry">🛡️ נכנס בשער ${t}</span>` : `<span>${name}</span>`;
+    return (t ? `<span>${name}</span><span class="gate-entry">🛡️ נכנס בשער ${t}</span>` : `<span>${name}</span>`) + uniBtnHTML(id);
+}
+
+/* v73.6 · 👕 תלבושת בהקראת השמות — נשמר ב-outside_log (פרויקט הטיולים) */
+let uniToday = {};   // student_id -> שורת outside_log של היום עם uniform
+const uniDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(d ? new Date(d) : new Date());
+function uniBtnHTML(id) {
+    const r = uniToday[id];
+    if (!r) return `<button class="uni-btn" onclick="event.stopPropagation();uniToggle('${id}')" title="סימון: בלי תלבושת היום"><span class="ui">👕</span>תלבושת</button>`;
+    const mine = r.period === 0;
+    return `<button class="uni-btn on${mine ? '' : ' lock'}" onclick="event.stopPropagation();uniToggle('${id}')" title="${mine ? 'לחיצה מבטלת' : 'נרשם ע״י רכזת השכבה'}"><span class="ui">👕</span>${mine ? 'בלי תלבושת' : 'נרשם ✓'}</button>`;
+}
+function uniPaint() {
+    const list = document.getElementById('attendanceStudentList');
+    if (list) list.querySelectorAll('.student-tap.has-uni').forEach(row => {
+        const id = row.dataset.sid, b = row.querySelector('.uni-btn'); if (!id || !b) return;
+        const tmp = document.createElement('div'); tmp.innerHTML = uniBtnHTML(id); b.replaceWith(tmp.firstElementChild);
+    });
+    const c = document.getElementById('uniCount'); if (!c) return;
+    const ids = Object.entries(allStudents).filter(([, s]) => s.class === activeClass).map(([id]) => id);
+    const n = ids.filter(id => uniToday[id]).length;
+    c.innerHTML = n ? `<span>👕 <b>${n}</b> בלי תלבושת היום</span><span style="font-weight:400;font-size:.85rem">לחיצה שנייה על 👕 מבטלת</span>`
+                    : `<span>👕 תלבושת: לחצו על 👕 ליד תלמיד שהגיע בלי תלבושת</span>`;
+}
+async function uniLoad(cls) {
+    uniToday = {};
+    try {
+        const rows = (await olLoad(cls)) || [], today = uniDay();
+        const byName = {};
+        Object.entries(allStudents).filter(([, s]) => s.class === cls).forEach(([id, s]) => { byName[olName(s.name)] = id; });
+        rows.filter(r => uniDay(r.seen_at) === today && Array.isArray(r.kinds) && r.kinds.includes('uniform')).forEach(r => {
+            const id = allStudents[r.student_id] ? String(r.student_id) : byName[olName(r.student_name)];
+            if (id && (!uniToday[id] || r.period === 0)) uniToday[id] = r;
+        });
+    } catch (e) { console.warn('[uniform] load failed', e); }
+    if (activeClass === cls) uniPaint();
+}
+async function uniToggle(id) {
+    const st = allStudents[id] || {}, cur = uniToday[id];
+    const H = { 'apikey': TRIPS_SKEY, 'Authorization': 'Bearer ' + TRIPS_SKEY, 'Content-Type': 'application/json' };
+    if (cur) {
+        if (cur.period !== 0) { toast('תלבושת כבר נרשמה היום ע״י רכזת השכבה', 'ok'); return; }
+        delete uniToday[id]; uniPaint();
+        try {
+            const r = await fetch(TRIPS_SURL + '/rest/v1/outside_log?id=eq.' + cur.id, { method: 'DELETE', headers: H });
+            if (!r.ok) throw new Error(r.status);
+            toast('👕 הסימון בוטל', 'ok');
+        } catch (e) { uniToday[id] = cur; uniPaint(); toast('שגיאה בביטול', 'err'); }
+        return;
+    }
+    const tmp = { id: null, period: 0, kinds: ['uniform'] };
+    uniToday[id] = tmp; uniPaint();
+    try {
+        const grade = String(activeClass || '').replace(/['׳"״]/g, '').trim().replace(/[\s\-]*\d.*$/, '');
+        const now = new Date().toISOString();
+        const r = await fetch(TRIPS_SURL + '/rest/v1/outside_log', { method: 'POST', headers: Object.assign({ 'Prefer': 'return=representation' }, H),
+            body: JSON.stringify({ student_id: String(id), student_name: st.name || '', class_name: activeClass, grade, period: 0,
+                kinds: ['uniform'], note: 'סומן בהקראת השמות בבוקר', homeroom_seen_at: now, school_year: 2026 }) });
+        if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 80));
+        const row = (await r.json())[0];
+        uniToday[id] = row || tmp; uniPaint();
+        toast('👕 ' + (st.name || '') + ' · בלי תלבושת', 'ok');
+    } catch (e) { delete uniToday[id]; uniPaint(); toast('שגיאה בשמירת תלבושת', 'err'); console.warn(e); }
 }
 
 async function toggleDailyAttendance(studentId) {
@@ -2521,7 +2597,7 @@ function updateAttendanceStudentTile(id) {
     const row = list.querySelector('.student-tap[data-sid="' + CSS.escape(String(id)) + '"]');
     if (!row || row.classList.contains('left-school')) return;
     const isPresent = dailyAttendance[id] === 'present';
-    row.className = 'student-tap' + (isPresent ? ' tapped' : ' not-marked');
+    row.className = 'student-tap has-uni' + (isPresent ? ' tapped' : ' not-marked');
 }
 
 /* סנכרון הסימונים בלבד — נקרא מהרענון האוטומטי כל חמש שניות.
@@ -2537,7 +2613,7 @@ function syncAttendanceStudentTiles() {
         const id = row.dataset.sid;
         if (!id) return;
         const isPresent = dailyAttendance[id] === 'present';
-        const cls = 'student-tap' + (isPresent ? ' tapped' : ' not-marked');
+        const cls = 'student-tap has-uni' + (isPresent ? ' tapped' : ' not-marked');
         if (row.className !== cls) row.className = cls;
         // v67: סריקה בשער שהגיעה בזמן שהמסך פתוח — עדכון התוכן
         const late = lateArrivals[id] || '';
