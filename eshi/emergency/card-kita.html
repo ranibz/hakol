@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!--
-  card-kita.html · v1.1.0 · 15.12.2026 · כרטיס תלמיד — המסך הפשוט למחנך
+  card-kita.html · v1.2.0 · 15.12.2026 · כרטיס תלמיד — המסך הפשוט למחנך
+  v1.2.0 · רני: "לא רואה הסבר מה זה התקנה וכו'" + "במקום וואטסאפ — 'העתקת הודעה לתלמיד' מה הוא צריך לעשות לפי מה שעשה;
+    המחנך מעתיק ושולח לבד בוואטסאפ". הכפתור "📋 העתקת הודעה" מעתיק את ההודעה המותאמת ← "✓ הועתק — הדביקו בוואטסאפ".
+    ועדכון אוטומטי: דפדפן שפתח עותק ישן (מהזיכרון / מקישור בוואטסאפ) טוען לבד את הגרסה החדשה + תגיות no-cache.
   v1.1.0 · רני: "הסבר למחנך מה ההבדל בין התקין והפעיל, מה המשמעות, ויותר בולט מי שלא עשה כלום".
     שני מונים (🔴 לא עשו כלום · 🟠 חסרה התקנה), הרשימה בשני חלקים עם כותרת לכל אחד — "לא עשו כלום" בקופסה אדומה,
     ו"מה זה אומר?" קצר: לא עשה כלום / הפעיל / התקין — ומה כל אחד אומר בשער.
@@ -14,6 +17,27 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta name="app-version" content="1.2.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script>
+/* דפדפן שפתח עותק ישן בודק מול האתר אם יש גרסה חדשה, ואם כן טוען אותה פעם אחת */
+(function(){
+  var V = '1.2.0', u = location.pathname;
+  if(navigator.onLine === false || !window.fetch) return;
+  fetch(u + '?vcheck=' + Date.now(), {cache: 'no-store'})
+    .then(function(r){ return r.ok ? r.text() : ''; })
+    .then(function(t){
+      var m = t.match(/<meta name="app-version" content="([^"]+)"/);
+      if(!m || m[1] === V) return;
+      var k = 'vreload:' + u + ':' + m[1];
+      try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); }catch(e){ return; }
+      var q = new URLSearchParams(location.search); q.set('v', m[1]);
+      location.replace(u + '?' + q.toString() + location.hash);
+    }).catch(function(){});
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>כרטיס תלמיד · מחנך</title>
 <style>
@@ -35,7 +59,7 @@
   .nm small{font-size:13px;font-weight:700}
   .row.w .nm b,.row.w .nm small{color:var(--bad)}
   .row.c .nm small{color:var(--half)}
-  .wa{flex:0 0 auto;background:var(--wa);color:#fff;text-decoration:none;font-weight:800;border-radius:12px;padding:10px 14px;font-size:15px}
+  .wa{flex:0 0 auto;background:#1f4fa3;color:#fff;border:0;font:inherit;font-weight:800;border-radius:12px;padding:10px 14px;font-size:15px;cursor:pointer}
   .wa.sent{background:#e3f6ec;color:var(--ok)}
   details{background:var(--card);border-radius:18px;padding:12px 14px;margin-top:12px}
   summary{cursor:pointer;font-weight:700;color:var(--ok)}
@@ -55,6 +79,7 @@
   .sec.o h2{color:var(--half)}
   .help{background:#fffbea;border:1px solid #f3e3a1;border-radius:16px;padding:10px 14px;margin-top:12px;font-size:15px;line-height:1.55}
   .help summary{color:#7c5a03}.help p{margin:8px 0 0}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1c2333;color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}.toast.on{opacity:1}
   footer{text-align:center;color:var(--muted);font-size:12px;margin:18px 0 4px}
 </style>
 </head>
@@ -63,7 +88,8 @@
   <h1>📲 כרטיס תלמיד · מי עוד לא התקין</h1>
   <select id="cls" aria-label="בחירת כיתה"><option value="">בוחרים כיתה…</option></select>
   <div id="out"></div>
-  <footer>פיתוח: רני בן זאב · v1.1.0</footer>
+  <div id="toast" class="toast"></div>
+  <footer>פיתוח: רני בן זאב · v1.2.0</footer>
 </div>
 <script>
 const SB_URL = 'https://skfriefqnoxfzmamcokd.supabase.co';
@@ -118,27 +144,37 @@ async function load(cls){
   const none = todo.filter(r => !r.claimed), half = todo.filter(r => r.claimed);
   const rowH = r => { const sent = S[cls + '|' + r.name];
     return `<div class="row ${r.claimed ? 'c' : 'w'}"><div class="nm"><b>${esc(r.name)}</b></div>
-      <a class="wa${sent ? ' sent' : ''}" target="_blank" rel="noopener" data-n="${esc(r.name)}"
-         href="https://wa.me/?text=${encodeURIComponent(msgFor(r, cls))}">${sent ? '✓ נשלח היום' : '💬 וואטסאפ'}</a></div>`; };
+      <button class="wa${sent ? ' sent' : ''}" data-n="${esc(r.name)}" data-c="${r.claimed ? 1 : 0}">${sent ? '✓ הועתק' : '📋 העתקת הודעה'}</button></div>`; };
   let h = todo.length
     ? `<div class="two"><div class="r"><b>${none.length}</b><span>🔴 לא עשו כלום</span></div><div class="o"><b>${half.length}</b><span>🟠 חסרה התקנה</span></div></div>`
     : `<div class="big done"><b>🎉</b><span>כל ${rows.length} התלמידים בכיתה התקינו את הכרטיס!</span></div>`;
-  if(none.length) h += `<div class="sec r"><h2>🔴 לא עשו כלום (${none.length})</h2><p>אין להם כרטיס בכלל — בשער אין מה לסרוק. הכי דחוף.</p>${none.map(rowH).join('')}</div>`;
-  if(half.length) h += `<div class="sec o"><h2>🟠 הפעילו, חסרה התקנה (${half.length})</h2><p>יש כרטיס, אבל רק בדפדפן — צריך עוד לחיצה אחת.</p>${half.map(rowH).join('')}</div>`;
-  h += `<details class="help"${todo.length ? ' open' : ''}><summary><b>❓ מה זה אומר?</b></summary>
+  if(todo.length) h += `<details class="help" open><summary><b>❓ מה זה אומר?</b></summary>
     <p><b>🔴 לא עשה כלום</b> — התלמיד עוד לא פתח את הקישור ולא בחר את השם שלו. <b>אין לו כרטיס.</b> אם יאחר, השומר לא יוכל לסרוק אותו, ולא תדעו שנכנס.</p>
     <p><b>🟠 הפעיל</b> — פתח את הקישור ובחר את השם, ויש לו כרטיס — <b>אבל רק בתוך הדפדפן.</b> בשער הוא צריך למצוא שוב את הקישור, צריך אינטרנט, ואם הדפדפן ימחק נתונים — הכרטיס ייעלם.</p>
     <p><b>🟢 התקין</b> — הוסיף את הכרטיס למסך הבית, כמו אפליקציה. <b>נפתח בלחיצה אחת, גם בלי אינטרנט.</b> זה המצב שרוצים לכל התלמידים.</p>
-    <p>ההודעה בוואטסאפ כבר מותאמת לכל תלמיד: מי שלא עשה כלום מקבל את כל השלבים, ומי שהפעיל — רק איך להתקין.</p></details>`;
+    <p><b>📋 העתקת הודעה</b> — מעתיק הודעה מותאמת לתלמיד: מי שלא עשה כלום מקבל את כל השלבים, ומי שהפעיל — רק איך להתקין. פותחים את הוואטסאפ של התלמיד, מדביקים ושולחים.</p></details>`;
+  if(none.length) h += `<div class="sec r"><h2>🔴 לא עשו כלום (${none.length})</h2><p>אין להם כרטיס בכלל — בשער אין מה לסרוק. הכי דחוף.</p>${none.map(rowH).join('')}</div>`;
+  if(half.length) h += `<div class="sec o"><h2>🟠 הפעילו, חסרה התקנה (${half.length})</h2><p>יש כרטיס, אבל רק בדפדפן — צריך עוד לחיצה אחת.</p>${half.map(rowH).join('')}</div>`;
+
   if(done.length) h += `<details><summary>🟢 התקינו (${done.length})</summary>${done.map(r => `<div class="row"><b>${esc(r.name)}</b></div>`).join('')}</details>`;
   if(!HAS_STATUS) h += '<p class="muted" style="font-size:13px">אין כרגע נתון "התקין" — מוצגים כל מי שעוד לא הפעיל ומי שהפעיל.</p>';
   h += `<button class="ref" onclick="load('${esc(cls)}')">🔄 רענון</button>`;
   out.innerHTML = h;
 }
-$('out').addEventListener('click', e => {
-  const a = e.target.closest('a.wa'); if(!a) return;
-  const cls = $('cls').value; sentMark(cls, a.dataset.n); a.classList.add('sent'); a.textContent = '✓ נשלח היום';
+/* v1.2.0 · העתקת ההודעה — המחנך מדביק ושולח לבד בוואטסאפ */
+async function copyText(t){
+  try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
+  const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+  let ok = false; try{ ok = document.execCommand('copy'); }catch(e){} ta.remove(); return ok;
+}
+$('out').addEventListener('click', async e => {
+  const b = e.target.closest('button.wa'); if(!b) return;
+  const cls = $('cls').value, txt = msgFor({name: b.dataset.n, claimed: b.dataset.c === '1'}, cls);
+  if(await copyText(txt)){ sentMark(cls, b.dataset.n); b.classList.add('sent'); b.textContent = '✓ הועתק'; toast('ההודעה ל' + b.dataset.n + ' הועתקה — הדביקו בוואטסאפ'); }
+  else prompt('העתיקו את ההודעה:', txt);
 });
+function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2600); }
 $('cls').onchange = e => { try{ localStorage.setItem(KEY, e.target.value); }catch(x){}
   const u = new URL(location.href); u.searchParams.set('class', e.target.value); history.replaceState(null, '', u); load(e.target.value); };
 
