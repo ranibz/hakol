@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<!--
+  card-kita.html · v1.0.0 · 15.12.2026 · כרטיס תלמיד — המסך הפשוט למחנך
+  רני: "מסורבל מדי, אני רוצה שיהיה כמה שיותר פשוט — מי לא התקין בכל כיתה, מחנך רואה ושולח הודעה לאותו תלמיד".
+  ⬛ בוחרים כיתה (נזכרת בדפדפן) או ?class=<כיתה>. רואים רק מי עוד לא התקין:
+     🔴 לא עשה כלום · 🟠 הפעיל ולא התקין. ליד כל אחד "💬 וואטסאפ" — הודעה אישית מוכנה עם הקישור והשלבים;
+     המחנך בוחר בוואטסאפ למי לשלוח (את המספרים של התלמידים הוא יודע). אחרי שליחה — "✓ נשלח היום" (בדפדפן בלבד).
+  ⬛ מי שכבר התקין — בשורה סגורה למטה. הנתונים: rpc card_status (ובלעדיו list_class_students, בלי "התקין").
+  | פיתוח: רני בן זאב
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>כרטיס תלמיד · מחנך</title>
+<style>
+  :root{--bg:#f2f4f8;--card:#fff;--ink:#1c2333;--muted:#6b7385;--line:#e3e8f2;--ok:#14975a;--bad:#d62828;--half:#d97706;--wa:#25d366}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:560px;margin:0 auto;padding:16px}
+  h1{font-size:22px;margin:4px 0 12px}
+  select{width:100%;padding:13px;border:1.5px solid #d5dae4;border-radius:12px;font-size:17px;font-family:inherit;background:#fff;font-weight:700}
+  .big{background:var(--card);border-radius:18px;padding:18px;margin:12px 0;text-align:center}
+  .big b{display:block;font-size:44px;line-height:1;color:var(--bad)}
+  .big span{font-size:17px;font-weight:700}
+  .big.done b{color:var(--ok)}
+  .list{background:var(--card);border-radius:18px;padding:6px 12px}
+  .row{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid #eef0f4}
+  .row:last-child{border-bottom:0}
+  .nm{flex:1;min-width:0}
+  .nm b{display:block;font-size:17px}
+  .nm small{font-size:13px;font-weight:700}
+  .row.w .nm b,.row.w .nm small{color:var(--bad)}
+  .row.c .nm small{color:var(--half)}
+  .wa{flex:0 0 auto;background:var(--wa);color:#fff;text-decoration:none;font-weight:800;border-radius:12px;padding:10px 14px;font-size:15px}
+  .wa.sent{background:#e3f6ec;color:var(--ok)}
+  details{background:var(--card);border-radius:18px;padding:12px 14px;margin-top:12px}
+  summary{cursor:pointer;font-weight:700;color:var(--ok)}
+  details .row b{font-size:15px;font-weight:600}
+  .ref{display:block;width:100%;margin-top:12px;padding:12px;border:0;border-radius:12px;background:var(--line);font:inherit;font-weight:700;font-size:15px;cursor:pointer;color:var(--ink)}
+  .muted{color:var(--muted);text-align:center}
+  footer{text-align:center;color:var(--muted);font-size:12px;margin:18px 0 4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📲 כרטיס תלמיד · מי עוד לא התקין</h1>
+  <select id="cls" aria-label="בחירת כיתה"><option value="">בוחרים כיתה…</option></select>
+  <div id="out"></div>
+  <footer>פיתוח: רני בן זאב · v1.0.0</footer>
+</div>
+<script>
+const SB_URL = 'https://skfriefqnoxfzmamcokd.supabase.co';
+const SB_KEY = 'sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0';
+const H = {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'};
+const BASE = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+const claimUrl = c => BASE + 'student-card.html?claim=' + encodeURIComponent(c);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const KEY = 'gm_cards_tch_class';
+const ORDER = {'ז':1,'ח':2,'ט':3,'י':4,'יא':5,'יב':6};
+const gradeOf = c => { const m = String(c).trim().match(/^(יב|יא|ז|ח|ט|י)(?![א-ת])/); return m ? m[1] : String(c).trim().split(/\s+/)[0]; };
+const numOf = c => parseInt((String(c).match(/\d+/) || [0])[0]) || 0;
+const sortClasses = (a, b) => ((ORDER[gradeOf(a)] || 9) - (ORDER[gradeOf(b)] || 9)) || (numOf(a) - numOf(b)) || a.localeCompare(b, 'he');
+const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Jerusalem'}).format(new Date());
+
+async function rpc(fn, body){
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:H, body:JSON.stringify(body)});
+  if(!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+/* מי קיבל הודעה היום — רק בדפדפן הזה, עוזר למחנך לעקוב */
+function sentGet(){ try{ const o = JSON.parse(localStorage.getItem('gm_cards_sent') || '{}'); return o.d === today ? o : {d: today, n: {}}; }catch(e){ return {d: today, n: {}}; } }
+function sentMark(cls, name){ const o = sentGet(); o.n[cls + '|' + name] = 1; try{ localStorage.setItem('gm_cards_sent', JSON.stringify(o)); }catch(e){} }
+
+function msgFor(r, cls){
+  const link = claimUrl(cls);
+  if(r.claimed) return `היי ${r.name} 👋\nהפעלת את כרטיס התלמיד הדיגיטלי — כל הכבוד! נשאר רק להתקין אותו בטלפון:\n` +
+    `פותחים את הקישור ולוחצים "📲 התקנה" מתחת לכרטיס (באייפון: שיתוף ⬆️ ← "הוסף למסך הבית").\n${link}\n\n` +
+    `אחרי זה הכרטיס נפתח בלחיצה אחת, גם בלי אינטרנט — ומציגים אותו לשומר בשער.`;
+  return `היי ${r.name} 👋\nעוד לא הפעלת את כרטיס התלמיד הדיגיטלי. זה לוקח דקה:\n` +
+    `1. פותחים את הקישור ובוחרים את השם שלך.\n2. מקלידים 4 ספרות אחרונות של הטלפון שלך.\n` +
+    `3. לוחצים "📲 התקנה" מתחת לכרטיס (באייפון: שיתוף ⬆️ ← "הוסף למסך הבית").\n${link}\n\n` +
+    `ככה הכרטיס אצלך בטלפון — ומציגים אותו לשומר בשער.`;
+}
+
+let HAS_STATUS = true;
+async function load(cls){
+  const out = $('out');
+  if(!cls){ out.innerHTML = ''; return; }
+  out.innerHTML = '<p class="muted">טוען…</p>';
+  let rows;
+  try{
+    if(HAS_STATUS){ try{ rows = await rpc('card_status', {p_class: cls, p_grade: null}); }catch(e){ HAS_STATUS = false; } }
+    if(!HAS_STATUS) rows = (await rpc('list_class_students', {p_class: cls})).map(r => ({name: r.name, claimed: r.claimed, installed: false}));
+  }catch(e){ out.innerHTML = '<p class="muted">אין חיבור — נסו שוב.</p><button class="ref" onclick="load(\'' + esc(cls) + '\')">🔄 לנסות שוב</button>'; return; }
+  rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+  const todo = rows.filter(r => !r.installed), done = rows.filter(r => r.installed);
+  /* קודם מי שלא עשה כלום, אחר כך מי שהפעיל ולא התקין */
+  todo.sort((a, b) => (!!a.claimed - !!b.claimed) || String(a.name).localeCompare(String(b.name), 'he'));
+  const S = sentGet().n;
+  let h = todo.length
+    ? `<div class="big"><b>${todo.length}</b><span>מתוך ${rows.length} עוד לא התקינו את הכרטיס</span></div>`
+    : `<div class="big done"><b>🎉</b><span>כל ${rows.length} התלמידים בכיתה התקינו את הכרטיס!</span></div>`;
+  if(todo.length) h += '<div class="list">' + todo.map(r => {
+    const k = r.claimed ? 'c' : 'w', sent = S[cls + '|' + r.name];
+    return `<div class="row ${k}"><div class="nm"><b>${esc(r.name)}</b><small>${r.claimed ? '🟠 הפעיל, חסרה התקנה' : '🔴 לא עשה כלום'}</small></div>
+      <a class="wa${sent ? ' sent' : ''}" target="_blank" rel="noopener" data-n="${esc(r.name)}"
+         href="https://wa.me/?text=${encodeURIComponent(msgFor(r, cls))}">${sent ? '✓ נשלח היום' : '💬 וואטסאפ'}</a></div>`;
+  }).join('') + '</div>';
+  if(done.length) h += `<details><summary>✓ התקינו (${done.length})</summary>${done.map(r => `<div class="row"><b>${esc(r.name)}</b></div>`).join('')}</details>`;
+  if(!HAS_STATUS) h += '<p class="muted" style="font-size:13px">אין כרגע נתון "התקין" — מוצגים כל מי שעוד לא הפעיל ומי שהפעיל.</p>';
+  h += `<button class="ref" onclick="load('${esc(cls)}')">🔄 רענון</button>`;
+  out.innerHTML = h;
+}
+$('out').addEventListener('click', e => {
+  const a = e.target.closest('a.wa'); if(!a) return;
+  const cls = $('cls').value; sentMark(cls, a.dataset.n); a.classList.add('sent'); a.textContent = '✓ נשלח היום';
+});
+$('cls').onchange = e => { try{ localStorage.setItem(KEY, e.target.value); }catch(x){}
+  const u = new URL(location.href); u.searchParams.set('class', e.target.value); history.replaceState(null, '', u); load(e.target.value); };
+
+(async function init(){
+  let classes = [];
+  try{
+    const r = await fetch(`${SB_URL}/rest/v1/students?select=class&active=eq.true`, {headers: H});
+    classes = [...new Set((await r.json()).map(x => x.class).filter(Boolean))].sort(sortClasses);
+  }catch(e){}
+  $('cls').innerHTML += classes.map(c => `<option>${esc(c)}</option>`).join('');
+  let want = new URLSearchParams(location.search).get('class');
+  if(!want){ try{ want = localStorage.getItem(KEY); }catch(e){} }
+  if(want && classes.includes(want)){ $('cls').value = want; load(want); }
+  else if(want){ $('cls').innerHTML += `<option>${esc(want)}</option>`; $('cls').value = want; load(want); }
+})();
+</script>
+</body>
+</html>
