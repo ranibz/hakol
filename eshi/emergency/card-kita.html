@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!--
-  card-kita.html · v1.0.0 · 15.12.2026 · כרטיס תלמיד — המסך הפשוט למחנך
+  card-kita.html · v1.1.0 · 15.12.2026 · כרטיס תלמיד — המסך הפשוט למחנך
+  v1.1.0 · רני: "הסבר למחנך מה ההבדל בין התקין והפעיל, מה המשמעות, ויותר בולט מי שלא עשה כלום".
+    שני מונים (🔴 לא עשו כלום · 🟠 חסרה התקנה), הרשימה בשני חלקים עם כותרת לכל אחד — "לא עשו כלום" בקופסה אדומה,
+    ו"מה זה אומר?" קצר: לא עשה כלום / הפעיל / התקין — ומה כל אחד אומר בשער.
   רני: "מסורבל מדי, אני רוצה שיהיה כמה שיותר פשוט — מי לא התקין בכל כיתה, מחנך רואה ושולח הודעה לאותו תלמיד".
   ⬛ בוחרים כיתה (נזכרת בדפדפן) או ?class=<כיתה>. רואים רק מי עוד לא התקין:
      🔴 לא עשה כלום · 🟠 הפעיל ולא התקין. ליד כל אחד "💬 וואטסאפ" — הודעה אישית מוכנה עם הקישור והשלבים;
@@ -39,6 +42,19 @@
   details .row b{font-size:15px;font-weight:600}
   .ref{display:block;width:100%;margin-top:12px;padding:12px;border:0;border-radius:12px;background:var(--line);font:inherit;font-weight:700;font-size:15px;cursor:pointer;color:var(--ink)}
   .muted{color:var(--muted);text-align:center}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+  .two div{background:var(--card);border-radius:18px;padding:14px 8px;text-align:center}
+  .two b{display:block;font-size:40px;line-height:1}
+  .two span{font-size:15px;font-weight:800}
+  .two .r{background:#fdecec;border:2px solid var(--bad)}.two .r b,.two .r span{color:var(--bad)}
+  .two .o b,.two .o span{color:var(--half)}
+  .sec{border-radius:18px;padding:8px 12px 4px;margin-top:12px;background:var(--card)}
+  .sec h2{font-size:16px;margin:6px 2px 2px}
+  .sec p{margin:0 2px 6px;font-size:14px;color:var(--muted)}
+  .sec.r{background:#fdecec;border:2px solid var(--bad)}.sec.r h2{color:var(--bad)}.sec.r .row{border-bottom-color:#f6c9c9}
+  .sec.o h2{color:var(--half)}
+  .help{background:#fffbea;border:1px solid #f3e3a1;border-radius:16px;padding:10px 14px;margin-top:12px;font-size:15px;line-height:1.55}
+  .help summary{color:#7c5a03}.help p{margin:8px 0 0}
   footer{text-align:center;color:var(--muted);font-size:12px;margin:18px 0 4px}
 </style>
 </head>
@@ -47,7 +63,7 @@
   <h1>📲 כרטיס תלמיד · מי עוד לא התקין</h1>
   <select id="cls" aria-label="בחירת כיתה"><option value="">בוחרים כיתה…</option></select>
   <div id="out"></div>
-  <footer>פיתוח: רני בן זאב · v1.0.0</footer>
+  <footer>פיתוח: רני בן זאב · v1.1.0</footer>
 </div>
 <script>
 const SB_URL = 'https://skfriefqnoxfzmamcokd.supabase.co';
@@ -99,16 +115,22 @@ async function load(cls){
   /* קודם מי שלא עשה כלום, אחר כך מי שהפעיל ולא התקין */
   todo.sort((a, b) => (!!a.claimed - !!b.claimed) || String(a.name).localeCompare(String(b.name), 'he'));
   const S = sentGet().n;
-  let h = todo.length
-    ? `<div class="big"><b>${todo.length}</b><span>מתוך ${rows.length} עוד לא התקינו את הכרטיס</span></div>`
-    : `<div class="big done"><b>🎉</b><span>כל ${rows.length} התלמידים בכיתה התקינו את הכרטיס!</span></div>`;
-  if(todo.length) h += '<div class="list">' + todo.map(r => {
-    const k = r.claimed ? 'c' : 'w', sent = S[cls + '|' + r.name];
-    return `<div class="row ${k}"><div class="nm"><b>${esc(r.name)}</b><small>${r.claimed ? '🟠 הפעיל, חסרה התקנה' : '🔴 לא עשה כלום'}</small></div>
+  const none = todo.filter(r => !r.claimed), half = todo.filter(r => r.claimed);
+  const rowH = r => { const sent = S[cls + '|' + r.name];
+    return `<div class="row ${r.claimed ? 'c' : 'w'}"><div class="nm"><b>${esc(r.name)}</b></div>
       <a class="wa${sent ? ' sent' : ''}" target="_blank" rel="noopener" data-n="${esc(r.name)}"
-         href="https://wa.me/?text=${encodeURIComponent(msgFor(r, cls))}">${sent ? '✓ נשלח היום' : '💬 וואטסאפ'}</a></div>`;
-  }).join('') + '</div>';
-  if(done.length) h += `<details><summary>✓ התקינו (${done.length})</summary>${done.map(r => `<div class="row"><b>${esc(r.name)}</b></div>`).join('')}</details>`;
+         href="https://wa.me/?text=${encodeURIComponent(msgFor(r, cls))}">${sent ? '✓ נשלח היום' : '💬 וואטסאפ'}</a></div>`; };
+  let h = todo.length
+    ? `<div class="two"><div class="r"><b>${none.length}</b><span>🔴 לא עשו כלום</span></div><div class="o"><b>${half.length}</b><span>🟠 חסרה התקנה</span></div></div>`
+    : `<div class="big done"><b>🎉</b><span>כל ${rows.length} התלמידים בכיתה התקינו את הכרטיס!</span></div>`;
+  if(none.length) h += `<div class="sec r"><h2>🔴 לא עשו כלום (${none.length})</h2><p>אין להם כרטיס בכלל — בשער אין מה לסרוק. הכי דחוף.</p>${none.map(rowH).join('')}</div>`;
+  if(half.length) h += `<div class="sec o"><h2>🟠 הפעילו, חסרה התקנה (${half.length})</h2><p>יש כרטיס, אבל רק בדפדפן — צריך עוד לחיצה אחת.</p>${half.map(rowH).join('')}</div>`;
+  h += `<details class="help"${todo.length ? ' open' : ''}><summary><b>❓ מה זה אומר?</b></summary>
+    <p><b>🔴 לא עשה כלום</b> — התלמיד עוד לא פתח את הקישור ולא בחר את השם שלו. <b>אין לו כרטיס.</b> אם יאחר, השומר לא יוכל לסרוק אותו, ולא תדעו שנכנס.</p>
+    <p><b>🟠 הפעיל</b> — פתח את הקישור ובחר את השם, ויש לו כרטיס — <b>אבל רק בתוך הדפדפן.</b> בשער הוא צריך למצוא שוב את הקישור, צריך אינטרנט, ואם הדפדפן ימחק נתונים — הכרטיס ייעלם.</p>
+    <p><b>🟢 התקין</b> — הוסיף את הכרטיס למסך הבית, כמו אפליקציה. <b>נפתח בלחיצה אחת, גם בלי אינטרנט.</b> זה המצב שרוצים לכל התלמידים.</p>
+    <p>ההודעה בוואטסאפ כבר מותאמת לכל תלמיד: מי שלא עשה כלום מקבל את כל השלבים, ומי שהפעיל — רק איך להתקין.</p></details>`;
+  if(done.length) h += `<details><summary>🟢 התקינו (${done.length})</summary>${done.map(r => `<div class="row"><b>${esc(r.name)}</b></div>`).join('')}</details>`;
   if(!HAS_STATUS) h += '<p class="muted" style="font-size:13px">אין כרגע נתון "התקין" — מוצגים כל מי שעוד לא הפעיל ומי שהפעיל.</p>';
   h += `<button class="ref" onclick="load('${esc(cls)}')">🔄 רענון</button>`;
   out.innerHTML = h;
