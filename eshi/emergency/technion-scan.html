@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!--
   סורק אוטובוס הטכניון — תלמידי פיזיקה י׳ ו-י״א, פעם בשבוע · eshi/emergency/technion-scan.html
+  v1.2.0 | 15.12.2026 | רני: "יוצאים לפי שכבות, וכל יציאה היא אירוע אחר; כשחוזרים — זה סוגר רק את האירוע של אותה שכבה".
+           כל שכבה נרשמת כיציאה נפרדת: trip_name = '🧪 טכניון · פיזיקה · שכבת <שכבה>' (לפי הכיתה של התלמיד). אצל המנהלת
+           כל שכבה מופיעה כגיחה נפרדת. במקום "חזרנו" אחד — כפתור לכל שכבה שיש לה תלמידים על האוטובוס ("🏫 שכבת יא חזרה"),
+           שסוגר רק את התלמידים של אותה שכבה. ליד כל שכבה: כמה עכשיו בחוץ וכמה כבר חזרו. רשומות ישנות (בלי שכבה בשם) —
+           השכבה נלקחת מהכיתה שבשם התלמיד.
   v1.1.2 | 06.12.2026 | כשהשמירה נכשלת — הודעה עם סיבת השגיאה מהשרת (במקום כלום / "אין חיבור"), כדי לאתר את הבעיה.
   v1.1.1 | 06.12.2026 | הכפתור ליד שם בהוספה הידנית וב"עוד לא עלו" נקרא "＋ סימון עלייה" (במקום "עלה ✓", שנראה כמו סטטוס).
   v1.1.0 | 06.12.2026 | רשימת תלמידי הפיזיקה (י׳ 29, י״א 18, י״ב 22) בתוך הדף: מותאמת למצבת לפי שם וכיתה, והיא "הצפויים".
@@ -55,6 +60,8 @@
   .btns{display:flex;gap:8px;margin:10px 0}
   .btns button{flex:1;font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 10px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg)}
   .btns .home{background:#1e3a8a;border-color:#1e3a8a}
+  .rets{display:grid;gap:8px;margin:0 0 10px}.rets:empty{display:none}
+  .rets .home{font:inherit;font-size:16px;font-weight:800;border-radius:12px;padding:13px 10px;cursor:pointer;border:1px solid #1e3a8a;background:#1e3a8a;color:#fff}.rets small{font-weight:600;opacity:.85}
   .sec{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:10px 0;overflow:hidden}
   .sec>summary{list-style:none;cursor:pointer;padding:12px 14px;font-weight:800;display:flex;justify-content:space-between}
   .sec>summary::-webkit-details-marker{display:none}
@@ -85,20 +92,25 @@
   <div class="grades" id="grades"></div>
   <div class="who"><label for="me">אחראי/ת האוטובוס:</label><input id="me" placeholder="שם" autocomplete="name"></div>
   <div id="cam"><button class="start" id="go" type="button">📷 הפעלת סורק</button><div id="reader"></div></div>
-  <div class="btns"><button type="button" id="addBtn">➕ הוספה ידנית</button><button type="button" class="home" id="back">🏫 חזרנו לבית הספר</button></div>
+  <div class="btns"><button type="button" id="addBtn">➕ הוספה ידנית</button></div>
+  <div class="rets" id="rets"></div>
 
   <details class="sec" id="addSec"><summary>הוספה ידנית <span>לתלמיד בלי כרטיס</span></summary>
     <input id="q" placeholder="הקלידו שם תלמיד" autocomplete="off"><div id="qres"></div></details>
   <details class="sec" open><summary>עלו לאוטובוס <span id="sBus"></span></summary><div id="lBus"></div></details>
   <details class="sec"><summary>עוד לא עלו <span id="sMiss"></span></summary><div id="lMiss"></div></details>
-  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.1.2 · פיתוח: רני בן זאב</div>
+  <div class="foot">כל מי שעלה מסומן אצל המנהלת כ"מחוץ לבית הספר" · v1.2.0 · פיתוח: רני בן זאב</div>
 </div>
 <div id="res" hidden></div>
 
 <script>
 const SURL = 'https://skfriefqnoxfzmamcokd.supabase.co', SKEY = 'sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0';
 const TURL = 'https://ohxnrjtdenylcwnszzfq.supabase.co', TKEY = 'sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
-const TRIP = '🧪 טכניון · פיזיקה', CANCEL = TRIP + ' (בוטל)', ME_KEY = 'gm_technion_me';
+const TRIP = '🧪 טכניון · פיזיקה', ME_KEY = 'gm_technion_me';
+/* v1.2.0 · כל שכבה — יציאה נפרדת */
+const gOf = c => { const m = String(c || '').replace(/['׳’"״`]/g, '').trim().match(/^(יב|יא|ז|ח|ט|י)(?![א-ת])/); return m ? m[1] : ''; };
+const tripFor = g => g ? TRIP + ' · שכבת ' + g : TRIP;
+const rowGrade = r => { const m = String(r.trip_name || '').match(/שכבת (\S+)/); if(m) return m[1]; const p = String(r.student_name || '').split(' · '); return gOf(p[p.length - 1]); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm = d => new Date(d).toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'});
@@ -110,7 +122,7 @@ async function call(base, key, path, o = {}){
   const t = await r.text(); if(!r.ok) throw new Error(t); return t ? JSON.parse(t) : null;
 }
 const hk = (p, o) => call(SURL, SKEY, p, o), tr = (p, o) => call(TURL, TKEY, p, o);
-const TN = encodeURIComponent(TRIP);
+const TN = encodeURIComponent(TRIP) + '*';
 try{ $('me').value = localStorage.getItem(ME_KEY) || ''; }catch(e){}
 $('me').addEventListener('change', () => { try{ localStorage.setItem(ME_KEY, $('me').value.trim()); }catch(e){} });
 setInterval(() => $('clock').textContent = new Date().toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'}), 1000);
@@ -133,13 +145,13 @@ async function buildExp(){
 }
 async function load(){
   const since = new Date(Date.now() - 56 * 864e5).toISOString();
-  const rows = await tr(`trip_attendance_status?trip_name=eq.${TN}&left_school_at=gte.${since}&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.desc`) || [];
+  const rows = await tr(`trip_attendance_status?trip_name=like.${TN}&left_school_at=gte.${since}&select=id,student_id,student_name,trip_name,left_school_at,is_active,returned_at&order=left_school_at.desc`) || [];
   const d = today();
   /* נסיעה מיום קודם שעוד פעילה — נסגרת (מישהו שכח "חזרנו") */
   const stale = rows.filter(r => r.is_active && dayOf(r.left_school_at) < d);
   if(stale.length) await tr(`trip_attendance_status?id=in.(${stale.map(r => r.id).join(',')})`, {method:'PATCH', prefer:'return=minimal',
     body: JSON.stringify({is_active:false, returned_at:new Date().toISOString()})}).catch(() => {});
-  ON = rows.filter(r => dayOf(r.left_school_at) === d && (r.is_active || r.returned_at));
+  ON = rows.filter(r => dayOf(r.left_school_at) === d && (r.is_active || r.returned_at) && !/\(בוטל\)$/.test(r.trip_name || ''));
   if(!EXP.length) await buildExp();
   render();
 }
@@ -149,7 +161,12 @@ function render(){
   const exp = EXP.filter(e => GRADES.includes(e.grade));
   const miss = exp.filter(e => !ids.has(e.id));
   $('grades').innerHTML = ['י','יא','יב'].map(g => { const all = EXP.filter(e => e.grade === g), on = all.filter(e => act.some(r => String(r.student_id) === e.id)).length;
-    return `<button type="button" data-g="${g}" aria-pressed="${GRADES.includes(g)}">שכבת ${g}<small>${on} מתוך ${all.length}</small></button>`; }).join('');
+    const back = ON.filter(r => !r.is_active && rowGrade(r) === g).length;
+    return `<button type="button" data-g="${g}" aria-pressed="${GRADES.includes(g)}">שכבת ${g}<small>${on} מתוך ${all.length} בחוץ${back ? ` · ${back} חזרו` : ''}</small></button>`; }).join('');
+  /* כפתור חזרה לכל שכבה שיש לה תלמידים על האוטובוס */
+  const gs = [...new Set(act.map(rowGrade))].sort((a, b) => ['י','יא','יב'].indexOf(a) - ['י','יא','יב'].indexOf(b));
+  $('rets').innerHTML = gs.map(g => { const n = act.filter(r => rowGrade(r) === g).length;
+    return `<button type="button" class="home" data-ret="${esc(g)}">🏫 ${g ? 'שכבת ' + esc(g) : 'בלי שכבה'} חזרה <small>(${n})</small></button>`; }).join('');
   $('nBus').textContent = act.length;
   $('nMiss').textContent = miss.length;
   $('lExp').textContent = `עוד לא עלו (מתוך ${exp.length})`;
@@ -168,13 +185,14 @@ async function board(st){
   if(ON.some(r => String(r.student_id) === sid && r.is_active)) return 'dup';
   await tr('trip_attendance_status', {method:'POST', prefer:'return=minimal', body: JSON.stringify({
     source_type:'gicha', gicha_id:null, trip_id:null, student_id:sid, student_name:name + (st.class ? ' · ' + st.class : ''),
-    trip_name:TRIP, coordinator_name:($('me').value.trim() || 'אחראי/ת אוטובוס הטכניון'), coordinator_phone:null,
+    trip_name:tripFor(gOf(st.class)), coordinator_name:($('me').value.trim() || 'אחראי/ת אוטובוס הטכניון'), coordinator_phone:null,
     left_school_at:new Date().toISOString(), is_active:true})});
   await load();
   return 'ok';
 }
 async function unboard(id){
-  await tr(`trip_attendance_status?id=eq.${id}`, {method:'PATCH', prefer:'return=minimal', body: JSON.stringify({is_active:false, trip_name:CANCEL})});
+  const r = ON.find(x => String(x.id) === String(id));
+  await tr(`trip_attendance_status?id=eq.${id}`, {method:'PATCH', prefer:'return=minimal', body: JSON.stringify({is_active:false, trip_name:((r && r.trip_name) || TRIP) + ' (בוטל)'})});
   await load();
 }
 
@@ -262,19 +280,20 @@ $('q').addEventListener('input', async () => {
   $('qres').innerHTML = hits.length ? hits.map(s => `<div class="row"><span>${esc(s.name)} <small>${esc(s.class || '')}</small></span><button type="button" class="add" data-add="${esc(s.id)}" data-n="${esc(s.name + (s.class ? ' · ' + s.class : ''))}">＋ סימון עלייה</button></div>`).join('')
     : '<div class="empty">לא נמצא.</div>';
 });
-$('back').onclick = async () => {
-  const b = $('back');
-  if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'ללחוץ שוב — כולם חזרו'; setTimeout(() => { delete b.dataset.sure; b.textContent = '🏫 חזרנו לבית הספר'; }, 5000); return; }
+/* v1.2.0 · חזרה — רק השכבה שנלחצה */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-ret]'); if(!b) return;
+  const g = b.dataset.ret, act = ON.filter(r => r.is_active && rowGrade(r) === g), lbl = g ? 'שכבת ' + g : 'בלי שכבה';
+  if(!b.dataset.sure){ b.dataset.sure = 1; b.innerHTML = `ללחוץ שוב — ${esc(lbl)} חזרה (${act.length})`;
+    setTimeout(() => { if(b.isConnected){ delete b.dataset.sure; render(); } }, 5000); return; }
   b.disabled = true;
   try{
-    const act = ON.filter(r => r.is_active);
     if(act.length) await tr(`trip_attendance_status?id=in.(${act.map(r => r.id).join(',')})`, {method:'PATCH', prefer:'return=minimal',
       body: JSON.stringify({is_active:false, returned_at:new Date().toISOString()})});
     await load();
-    show('ok', '🏫', `<div class="big">חזרתם לבית הספר</div><div class="sb">${act.length} תלמידים כבר לא מסומנים "מחוץ לבית הספר".</div>`, 4000);
-  }catch(e){ show('no', '📶', '<div class="big">אין חיבור</div>', 3000); }
-  delete b.dataset.sure; b.textContent = '🏫 חזרנו לבית הספר'; b.disabled = false;
-};
+    show('ok', '🏫', `<div class="big">${esc(lbl)} חזרה לבית הספר</div><div class="sb">${act.length} תלמידים כבר לא מסומנים "מחוץ לבית הספר". שכבות אחרות נשארות בחוץ.</div>`, 4000);
+  }catch(err){ b.disabled = false; failMsg(err); }
+});
 load().catch(() => { $('lBus').innerHTML = '<div class="empty">אין חיבור לשרת. נסו לרענן.</div>'; });
 setInterval(() => { if(!busy) load().catch(() => {}); }, 30000);
 </script>
