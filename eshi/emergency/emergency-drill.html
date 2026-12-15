@@ -1,5 +1,10 @@
 <!DOCTYPE html>
-<!-- גרסה: v73.4 | תאריך: 2026-12-06 | אוטובוס הטכניון (technion-scan.html): תלמידי פיזיקה שנסרקו בעלייה נספרים "🚶 בגיחה" / מחוץ לבית
+<!-- גרסה: v73.5 | תאריך: 2026-12-15 | רני: "כל אירוע שנרשם (ב'תלמידים בחוץ' — לא בשיעור / תלבושת / משמעת) יקפוץ למחנך כשהוא
+     יפתח את כיתתו ברישום נוכחות בבוקר". בפתיחת כיתה בנוכחות היומית: חלון "📣 דיווחים על תלמידי הכיתה" — כל רישום מ-14 הימים
+     האחרונים שהמחנך עוד לא אישר (outside_log בפרויקט הטיולים, homeroom_seen_at ריק), עם תאריך, שיעור, סוג ופירוט.
+     "✓ קראתי" מסמן אותם (homeroom_seen_at) והם לא קופצים שוב; פס "📣 דיווחים" בראש הכיתה פותח את כל 14 הימים.
+     התאמה לפי מזהה התלמיד, ואם אין — לפי כיתה ושם. דורש galil-students/sql/outside-log-v3.sql (MINOR).
+     גרסה: v73.4 | תאריך: 2026-12-06 | אוטובוס הטכניון (technion-scan.html): תלמידי פיזיקה שנסרקו בעלייה נספרים "🚶 בגיחה" / מחוץ לבית
      הספר כמו גיחה. נסיעת טכניון מיום קודם שלא נסגרה ("חזרנו") לא נספרת (PATCH).
      v73.3 | תאריך: 2026-11-24 | כרטיסי תלמיד: אם השרת לא מאשר את סיסמת הניהול מוצגת הודעה ברורה ולא "אין כרטיסים"
      (יחד עם HAKOL-get-class-cards-fix.sql: כל תלמידי הכיתה מופיעים, ו"יב7" = "יב 7") (PATCH).
@@ -178,6 +183,14 @@
         .group-tag { display: inline-block; background: #e67e22; color: white; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; margin-right: 5px; }
         
         /* מודל היסטוריה */
+        /* v73.5 · דיווחי תלמידים בחוץ */
+        .ol-strip { background:#fff1e8; border:1.5px solid #fdba74; color:#7c2d12; border-radius:12px; padding:10px 14px; margin-bottom:12px; cursor:pointer; font-size:.95rem; }
+        .ol-row { border-bottom:1px solid #eee; padding:9px 0; } .ol-row:last-of-type { border-bottom:0; }
+        .ol-when { color:#7f8c8d; font-size:.85rem; margin-top:2px; }
+        .ol-k { display:inline-block; font-size:.78rem; font-weight:700; border-radius:99px; padding:1px 8px; margin-inline-start:4px; background:#fff1e8; color:#c2410c; }
+        .ol-k.ol-discipline { background:#fdecec; color:#b91c1c; } .ol-k.ol-uniform { background:#eef2ff; color:#3730a3; }
+        .ol-note { margin-top:4px; background:#fafafa; border-inline-start:3px solid #b91c1c; padding:4px 8px; border-radius:0 8px 8px 0; white-space:pre-wrap; font-size:.9rem; }
+        .ol-ack { width:100%; margin-top:14px; padding:12px; border:0; border-radius:12px; background:#c2410c; color:#fff; font:inherit; font-weight:700; font-size:1rem; cursor:pointer; }
         .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 1000; justify-content: center; align-items: center; }
         .modal-overlay.active { display: flex; }
         .modal-content { background: white; border-radius: 15px; width: 90%; max-width: 600px; max-height: 80vh; overflow: hidden; }
@@ -707,6 +720,7 @@
                 <span class="phase-badge phase-1">נוכחות יומית</span>
             </div>
             <p style="color:#7f8c8d; margin-bottom:15px;">סמן את התלמידים שהגיעו היום לבית הספר</p>
+            <div id="olStrip" class="ol-strip" style="display:none" onclick="olOpen(false)"></div>
             <div id="attendanceStudentList"></div>
             <button class="btn-finish" onclick="finishAttendance()">
                 <span class="material-icons-round">check_circle</span> סיום נוכחות
@@ -924,6 +938,14 @@
     <div class="toast" id="toast"></div>
     
     <!-- v57: מודל דיווח בעיה במצבת (למחנך) -->
+    <div class="modal-overlay" id="outsideModal" onclick="if(event.target===this)this.classList.remove('active')">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header" style="background:#c2410c"><h3 id="olTitle">📣 דיווחים</h3>
+                <button class="modal-close" onclick="document.getElementById('outsideModal').classList.remove('active')">&times;</button></div>
+            <div class="modal-body"><div id="olBody"></div>
+                <button id="olAck" class="ol-ack" onclick="olAck()">✓ קראתי</button></div>
+        </div>
+    </div>
     <div class="modal-overlay" id="reportIssueModal" onclick="if(event.target===this)closeReportIssue()">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
@@ -989,6 +1011,65 @@ async function tripsApi(path) {
         console.warn('[trips] fetch failed:', e.message);
         return null;
     }
+}
+
+/* v73.5 · דיווחי "תלמידים בחוץ" למחנך */
+const OL_KINDS = { outside: '🚪 לא בשיעור', uniform: '👕 תלבושת', discipline: '⚠️ אירוע משמעת' };
+const olShown = new Set();
+let olRows = [];
+const olEsc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const olKey = c => normClass(c).replace(/\s+/g, '');
+const olName = n => String(n || '').replace(/['׳"״\-]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+async function olLoad(cls) {
+    const since = new Date(Date.now() - 14 * 864e5).toISOString();
+    const rows = await tripsApi('outside_log?seen_at=gte.' + since + '&select=id,student_id,student_name,class_name,period,seen_at,kinds,note,homeroom_seen_at&order=seen_at.desc&limit=500');
+    if (!rows) return [];
+    const mine = Object.entries(allStudents).filter(([, s]) => s.class === cls);
+    const ids = new Set(mine.map(([id]) => String(id))), names = new Set(mine.map(([, s]) => olName(s.name)));
+    return rows.filter(r => ids.has(String(r.student_id)) || (olKey(r.class_name) === olKey(cls) && names.has(olName(r.student_name))));
+}
+function olWhen(r) {
+    const d = new Date(r.seen_at), f = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return f.format(d) + (r.period ? ' · שיעור ' + r.period : ' · הפסקה');
+}
+function olItem(r) {
+    const k = (Array.isArray(r.kinds) && r.kinds.length ? r.kinds : ['outside']).map(x => `<span class="ol-k ol-${olEsc(x)}">${olEsc(OL_KINDS[x] || x)}</span>`).join('');
+    return `<div class="ol-row"><div><b>${olEsc(r.student_name)}</b> ${k}</div><div class="ol-when">${olEsc(olWhen(r))}</div>${r.note ? `<div class="ol-note">${olEsc(r.note)}</div>` : ''}</div>`;
+}
+function olOpen(onlyNew) {
+    const L = onlyNew ? olRows.filter(r => !r.homeroom_seen_at) : olRows;
+    document.getElementById('olTitle').textContent = onlyNew ? '📣 דיווחים חדשים על תלמידי הכיתה' : '📣 דיווחים מ-14 הימים האחרונים';
+    document.getElementById('olBody').innerHTML = (onlyNew ? '<p style="color:#7f8c8d;margin:0 0 10px">רכז/ת השכבה רשם/ה את האירועים האלה. אחרי "קראתי" הם לא יקפצו שוב.</p>' : '') +
+        (L.length ? L.map(olItem).join('') : '<p style="color:#7f8c8d">אין דיווחים.</p>');
+    const b = document.getElementById('olAck');
+    b.style.display = onlyNew && L.length ? '' : 'none';
+    b.dataset.ids = L.map(r => r.id).join(',');
+    document.getElementById('outsideModal').classList.add('active');
+}
+async function olAck() {
+    const b = document.getElementById('olAck'), ids = (b.dataset.ids || '').split(',').filter(Boolean);
+    document.getElementById('outsideModal').classList.remove('active');
+    if (!ids.length) return;
+    const now = new Date().toISOString();
+    try {
+        const r = await fetch(TRIPS_SURL + '/rest/v1/outside_log?id=in.(' + ids.join(',') + ')', { method: 'PATCH',
+            headers: { 'apikey': TRIPS_SKEY, 'Authorization': 'Bearer ' + TRIPS_SKEY, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ homeroom_seen_at: now }) });
+        if (r.ok) olRows.forEach(x => { if (ids.includes(String(x.id))) x.homeroom_seen_at = now; });
+    } catch (e) { console.warn('[outside] ack failed', e); }
+    olStrip();
+}
+function olStrip() {
+    const el = document.getElementById('olStrip'); if (!el) return;
+    const n = olRows.filter(r => !r.homeroom_seen_at).length;
+    el.style.display = olRows.length ? '' : 'none';
+    el.innerHTML = `📣 דיווחים על תלמידי הכיתה: <b>${olRows.length}</b> ב-14 הימים האחרונים${n ? ` · <b style="color:#c0392b">${n} חדשים</b>` : ''} <u>לצפייה</u>`;
+}
+async function olCheck(cls) {
+    try { olRows = await olLoad(cls); } catch (e) { olRows = []; }
+    if (activeClass !== cls) return;
+    olStrip();
+    if (olRows.some(r => !r.homeroom_seen_at) && !olShown.has(cls)) { olShown.add(cls); olOpen(true); }
 }
 
 let currentEvent = null; // 'attendance' | 'emergency'
@@ -2392,6 +2473,7 @@ async function renderAttendanceClass() {
             row.dataset.sid = id;
             list.appendChild(row);
         });
+    olCheck(activeClass);   /* v73.5 */
 }
 
 // v67: תוכן שורת תלמיד — שם, ואם נכנס בשער גם שעת הכניסה
