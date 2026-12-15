@@ -1,7 +1,11 @@
 <!DOCTYPE html>
 <!--
   סורק שער — האפליקציה של השומר. רק סורק, בלי רשימות ובלי תפריטים.
-  v1.3.0 | 03.12.2026 | פיתוח: רני בן זאב
+  v1.4.0 | 15.12.2026 | פיתוח: רני בן זאב
+  - v1.4.0: רני: "המזכירה עושה את זה, התלמיד מתקשר אליה. כשהיא מאשרת — במסך הסריקה השומר רואה שהוא מאושר ונותן לו להיכנס".
+    פס "🔑 אושרו במזכירות" מעל הסורק: כל תלמיד שהמזכירה אישרה ב"כניסת תלמיד באיחור" (gate-system, activity_log office_entry)
+    מופיע עם שם, כיתה ושעת האישור, עם צליל ורטט כשמגיע אישור חדש. השומר לוחץ "✓ נכנס" כשהתלמיד עובר — והשורה יורדת.
+    אישור שמחכה יותר מ-30 דקות נצבע כתום. מתרענן כל 8 שניות. השומר לא בוחר שמות.
   - v1.3.0: תיקון — תלמיד שהמחנך כבר סימן "נוכח" (בטעות או כי ידע שיאחר) קיבל 🔴 בכניסה. עכשיו כל סריקה
     ראשונה ביום היא כניסה → 🔵, ונרשמת שעת הכניסה ביומן הכיתה ("נכנס בשער"). 🔴 רק למי שכבר נכנס היום בשער.
   - v1.2.0: תיקון — מאחרים קיבלו 🔴 "אין אישור יציאה". הנוכחות של אתמול נשארת בטבלה עד שמישהו פותח את
@@ -64,18 +68,27 @@
   #res button,#res input{font:inherit;font-size:20px;border-radius:14px;padding:14px 20px}
   #res button{background:rgba(0,0,0,.25);color:#fff;border:2px solid rgba(255,255,255,.7);font-weight:800;cursor:pointer;margin-top:8px}
   #res input{border:0;text-align:center;width:200px;color:#111}
+  /* v1.4.0 · אישורי מזכירות */
+  #appr{margin:0 12px 8px;display:flex;flex-direction:column;gap:8px}
+  #appr[hidden]{display:none}
+  .ap{display:flex;align-items:center;gap:10px;background:#0e7490;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+  .ap.old{background:var(--used)} .ap.new{animation:apf 1s ease-in-out 4}
+  @keyframes apf{50%{filter:brightness(1.5)}}
+  .ap .t{flex:1;min-width:0;line-height:1.35} .ap .t small{display:block;opacity:.9;font-size:14px} .ap .t b{font-size:20px}
+  .ap button{font:inherit;font-size:17px;font-weight:800;background:#fff;color:#0b1220;border:0;border-radius:12px;padding:11px 14px;cursor:pointer;white-space:nowrap}
   #res .tap{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom,0));font-size:15px;opacity:.8}
 </style>
 </head>
 <body>
   <div class="top"><b>🛡️ סורק שער</b><span id="clock"></span></div>
+  <div id="appr" hidden></div>
   <div id="cam">
     <button class="start" id="go" type="button">📷 הפעלת סורק</button>
     <div id="reader"></div>
     <div class="hint" id="hint" hidden>מכוונים לכרטיס התלמיד</div>
   </div>
   <div id="inst" class="inst" hidden></div>
-  <div class="foot"><a href="gate-guard.html">בעיה בסורק? מסך השומר המלא ←</a> · v1.3.0</div>
+  <div class="foot"><a href="gate-guard.html">בעיה בסורק? מסך השומר המלא ←</a> · v1.4.0</div>
   <div id="res" hidden></div>
 
 <script>
@@ -225,6 +238,33 @@ async function undo(id){
 }
 
 /* ===== אפליקציה במסך הבית ===== */
+/* ===== v1.4.0 · אישורי כניסה מהמזכירות ===== */
+const SEEN_KEY = 'gm_office_seen';
+let apKnown = null;
+const seenGet = () => { try{ const o = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return o.d === today() ? o : {d: today(), ids: []}; }catch(e){ return {d: today(), ids: []}; } };
+function apDone(id){ const o = seenGet(); if(!o.ids.includes(id)) o.ids.push(id); try{ localStorage.setItem(SEEN_KEY, JSON.stringify(o)); }catch(e){} apLoad(); }
+async function apLoad(){
+  let rows;
+  try{ rows = await api(`activity_log?select=id,description,created_at&action_type=eq.office_entry&created_at=gte.${today()}T00:00:00&order=created_at.desc&limit=40`); }catch(e){ return; }
+  const seen = seenGet().ids, now = Date.now();
+  const list = (rows || []).filter(r => r && r.id != null && !seen.includes(r.id))
+    .filter(r => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Jerusalem'}).format(new Date(r.created_at)) === today());
+  const isNew = apKnown && list.some(r => !apKnown.has(r.id));
+  const el = $('appr');
+  el.innerHTML = list.map(r => {
+    const m = String(r.description || '').match(/^כניסה בלי כרטיס:\s*(.+?)\s*\(([^()]*)\)\s*$/) || [];
+    const old = now - new Date(r.created_at) > 30 * 60000, fresh = apKnown && !apKnown.has(r.id);
+    return `<div class="ap${old ? ' old' : ''}${fresh ? ' new' : ''}"><div class="t"><small>🔑 אושר במזכירות · ${hm(r.created_at)}</small>
+      <b>${esc(m[1] || r.description || '')}</b>${m[2] ? ` · כיתה ${esc(m[2])}` : ''}</div>
+      <button type="button" data-id="${esc(r.id)}">✓ נכנס</button></div>`; }).join('');
+  el.hidden = !list.length;
+  el.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => apDone(isNaN(+b.dataset.id) ? b.dataset.id : +b.dataset.id));
+  if(isNew) buzz(true);
+  apKnown = new Set(list.map(r => r.id).concat(apKnown ? [...apKnown] : []));
+}
+apLoad(); setInterval(apLoad, 8000);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') apLoad(); });
+
 if('serviceWorker' in navigator) navigator.serviceWorker.register('guard-sw.js', {scope: './guard-scan.html'}).catch(() => {});
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let instEvt = null;
