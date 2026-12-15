@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <!-- גרסה: v19 | תאריך: 2026-12-15 | רני: "כאן צריך להיות כניסת תלמיד באיחור כמו שביקשתי" — הכרטיס במסך הראשי והמסך נקראים
-     "כניסת תלמיד באיחור" (במקום "כניסה בלי כרטיס"), ותווית הגרסה בפינה מתעדכנת (נשארה v11).
-     ורני: "האישור צריך להיות ליד השומר כשאין לתלמיד כרטיס" — במסך השער, מתחת ל"📷 סריקת כרטיס", כפתור
-     "🔑 תלמיד מאחר בלי כרטיס": השומר בוחר כיתה ושם, מאשר, והכניסה נרשמת מעמדת השער; אחרי האישור חוזרים למסך השער. -->
+     "כניסת תלמיד באיחור" (במקום "כניסה בלי כרטיס"), ותווית הגרסה בפינה מתעדכנת (נשארה v11). -->
 <!-- גרסה: v18 | תאריך: 2026-12-15 | רני: "תלמיד שאין לו כרטיס ורוצה להיכנס מתקשר למזכירה, ולה יש — לא סורק — אלא כמו בשחרור
      התלמידים: את הכיתות והשמות, לוחצת על השם ואז הוא יכול להיכנס". מסך חדש "🔑 כניסה בלי כרטיס" (?screen=entry):
      כיתות ← שמות (אותו חלון כמו בשחרור, עם חיפוש) ← "לאשר כניסה?" ← register_late עם p_student_id, בדיוק כמו סריקה בשער:
@@ -588,7 +586,6 @@
             </div>
             
             <button class="gscan-btn" onclick="gsOpen()">📷 סריקת כרטיס תלמיד</button>
-            <button class="gscan-btn" style="background:var(--cyan);margin-top:-6px" onclick="entryFromGate()">🔑 תלמיד מאחר בלי כרטיס — בחירת כיתה ושם</button>
 
             <div class="guard-split">
                 <!-- צד ימין - שחרור תלמידים -->
@@ -649,7 +646,7 @@
         
         <!-- v18 · כניסה בלי כרטיס -->
         <div id="screen-entry" class="screen">
-            <button class="btn-back" onclick="showScreen(ENTRY_FROM || 'main'); ENTRY_FROM = ''">
+            <button class="btn-back" onclick="showScreen('main')">
                 <span class="material-icons-round">arrow_forward</span> חזור
             </button>
             <div class="screen-header" style="--c: var(--cyan);">
@@ -1020,20 +1017,12 @@ async function loadTodayEntries() {
     } catch (e) { console.error('loadTodayEntries', e); }
 }
 let entryPending = null;
-/* v19 · מהשומר: "האישור צריך להיות ליד השומר כשאין לתלמיד כרטיס" — אותה בחירת כיתה ושם, נפתחת ממסך השער,
-   חוזרת אליו, ונרשמת עם שם העמדה של השומר (לא "מזכירות") */
-let ENTRY_FROM = '';
-function entryFromGate() {
-    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-    document.getElementById('screen-entry').classList.add('active');
-    ENTRY_FROM = 'gate'; MODAL_MODE = 'entry'; loadEntry();
-}
 function selectStudentForEntry(id) {
     const s = allStudents[id]; if (!s) return;
     const t = todayEntries[id];
     if (t) { toast(`${s.name} כבר נכנס היום ב-${gsHM(t)}`, 'info'); return; }
     if (!confirm(`לאשר כניסה ל${s.name} (${s.class})?\nהכניסה תירשם עכשיו, והמחנך יראה שנכנס.`)) return;
-    entryRegister(id).then(() => { if (ENTRY_FROM === 'gate' && todayEntries[id]) { closeStudentModal(); showScreen('gate'); ENTRY_FROM = ''; } });
+    entryRegister(id);
 }
 async function entryRegister(id) {
     const s = allStudents[id];
@@ -1046,13 +1035,13 @@ async function entryRegister(id) {
         pin = v;
     }
     let r;
-    try { r = await gsRpc('register_late', { p_pin: pin, p_device: ENTRY_FROM === 'gate' ? ((typeof currentDeviceName !== 'undefined' && currentDeviceName) || 'שער') + ' · בלי כרטיס' : 'מזכירות', p_student_id: id }); }
+    try { r = await gsRpc('register_late', { p_pin: pin, p_device: 'מזכירות', p_student_id: id }); }
     catch (e) { toast('הכניסה לא נרשמה — אין חיבור', 'error'); return; }
     if (r && r.error === 'bad_pin') { try { localStorage.removeItem(GS_PIN); } catch (e) {} toast('קוד השומר הוחלף — נסו שוב', 'error'); return; }
     if (!r || !r.ok) { toast('הכניסה לא נרשמה', 'error'); return; }
     todayEntries[id] = r.arrived_at || new Date().toISOString();
     renderModalStudents();
-    try { await logActivity(ENTRY_FROM === 'gate' ? 'gate_entry_nocard' : 'office_entry', `כניסה בלי כרטיס${ENTRY_FROM === 'gate' ? ' (שער)' : ''}: ${s.name} (${s.class})`); } catch (e) {}
+    try { await logActivity('office_entry', `כניסה בלי כרטיס: ${s.name} (${s.class})`); } catch (e) {}
     toast(r.duplicate ? `${s.name} כבר נרשם היום ב-${gsHM(r.arrived_at)}` : `✓ ${s.name} — הכניסה נרשמה ${gsHM(todayEntries[id])}. אפשר להכניס.`, 'success');
 }
 
