@@ -1,4 +1,9 @@
 <!DOCTYPE html>
+<!-- גרסה: v18 | תאריך: 2026-12-15 | רני: "תלמיד שאין לו כרטיס ורוצה להיכנס מתקשר למזכירה, ולה יש — לא סורק — אלא כמו בשחרור
+     התלמידים: את הכיתות והשמות, לוחצת על השם ואז הוא יכול להיכנס". מסך חדש "🔑 כניסה בלי כרטיס" (?screen=entry):
+     כיתות ← שמות (אותו חלון כמו בשחרור, עם חיפוש) ← "לאשר כניסה?" ← register_late עם p_student_id, בדיוק כמו סריקה בשער:
+     נרשמת שעת הכניסה (late_arrivals), התלמיד מסומן נוכח, והמחנך רואה "נכנס בשער". קוד השומר נשאל פעם אחת במחשב (כמו בסריקה).
+     ליד מי שכבר נכנס היום — "🏫 נכנס HH:MM". -->
 <!-- גרסה: v17 | תאריך: 2026-12-03 | תיקון בסריקת השער: תלמיד שהמחנך כבר סימן "נוכח" (בטעות או כי ידע שיאחר) קיבל 🔴 בכניסה. עכשיו כל סריקה ראשונה ביום היא כניסה → 🔵 ונרשמת שעת הכניסה ביומן הכיתה ("נכנס בשער"). 🔴 רק למי שכבר נכנס היום בשער. -->
 <!-- גרסה: v16 | תאריך: 2026-12-01 | תיקון בסריקת השער: מאחרים קיבלו 🔴 "אין אישור יציאה" כי הנוכחות של אתמול עוד בטבלה עד שמישהו פותח את מערכת הנוכחות (שם רץ האיפוס היומי). אם האיפוס של היום לא רץ (app_state.last_active_date לפני היום) — הנוכחות לא נספרת → 🔵. ובמסך האדום כפתור "↩ נכנס עכשיו — רישום כניסה". -->
 <!-- גרסה: v15 | תאריך: 2026-11-12 | קישור ישיר למסך: gate-system.html?screen=release פותח ישר את "שחרור תלמיד" (לכרטיס המחנכים בפורטל). מסך עם סיסמה לא נפתח כך. -->
@@ -529,6 +534,11 @@
                     <h3>שחרור תלמיד</h3>
                     <p>בקשת שחרור חדשה</p>
                 </div>
+                <div class="action-card" style="--c: var(--cyan);" onclick="showScreen('entry')">
+                    <div class="icon">🔑</div>
+                    <h3>כניסה בלי כרטיס</h3>
+                    <p>תלמיד בשער בלי כרטיס — בוחרים שם</p>
+                </div>
                 <div class="action-card" style="--c: var(--success);" onclick="showScreen('gate')">
                     <div class="icon">🚪</div>
                     <h3>מסך שער</h3>
@@ -632,6 +642,21 @@
             </div>
         </div>
         
+        <!-- v18 · כניסה בלי כרטיס -->
+        <div id="screen-entry" class="screen">
+            <button class="btn-back" onclick="showScreen('main')">
+                <span class="material-icons-round">arrow_forward</span> חזור
+            </button>
+            <div class="screen-header" style="--c: var(--cyan);">
+                <h2>🔑 כניסה בלי כרטיס</h2>
+            </div>
+            <p style="opacity:.75;margin:-6px 0 16px;">תלמיד בשער בלי כרטיס? בוחרים כיתה ושם — הכניסה נרשמת כמו סריקה בשער, והמחנך רואה שנכנס.</p>
+            <h3 style="margin-bottom:15px; color:var(--cyan);">חטיבת ביניים (ז-ט)</h3>
+            <div class="class-grid" id="entryGridJunior"></div>
+            <h3 style="margin:25px 0 15px; color:var(--warning);">חטיבה עליונה (י-יב)</h3>
+            <div class="class-grid" id="entryGridSenior"></div>
+        </div>
+
         <!-- מודל בחירת תלמיד -->
         <div id="studentModal" class="modal">
             <div class="modal-content">
@@ -904,7 +929,8 @@ function showScreen(name) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById('screen-' + name).classList.add('active');
     
-    if (name === 'release') loadStudents();
+    if (name === 'release') { MODAL_MODE = 'release'; loadStudents(); }
+    if (name === 'entry') { MODAL_MODE = 'entry'; loadEntry(); }
     if (name === 'gate') loadGateScreen();
     if (name === 'guests') loadGuests();
     if (name === 'admin') loadAdmin();
@@ -913,6 +939,8 @@ function showScreen(name) {
 
 // ========== שחרור תלמיד ==========
 let currentModalClass = null;
+let MODAL_MODE = 'release';   /* v18: אותו חלון שמות — לשחרור או לכניסה */
+let todayEntries = {};        /* student_id -> שעת כניסה היום */
 
 async function loadStudents() {
     try {
@@ -957,12 +985,62 @@ function renderClassGrid() {
 
 async function openClassModal(cls) {
     currentModalClass = cls;
-    document.getElementById('modalClassTitle').textContent = 'כיתה ' + cls;
+    document.getElementById('modalClassTitle').textContent = (MODAL_MODE === 'entry' ? '🔑 כניסה · כיתה ' : 'כיתה ') + cls;
     document.getElementById('modalSearch').value = '';
     document.getElementById('studentModal').classList.add('active');
     renderModalStudents();
-    await loadTodayReleases(); // רענון סטטוס שחרור עדכני
+    if (MODAL_MODE === 'entry') await loadTodayEntries(); else await loadTodayReleases(); // רענון סטטוס עדכני
     renderModalStudents();
+}
+
+/* ========== v18 · כניסה בלי כרטיס (מזכירות) ========== */
+async function loadEntry() {
+    try {
+        const students = await api('students?order=name');
+        allStudents = {};
+        (students || []).forEach(s => { allStudents[s.id] = s; });
+        const classes = [...new Set(Object.values(allStudents).map(s => s.class).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'he', { numeric: true }));
+        const btn = c => `<button class="class-btn" onclick="openClassModal('${gsEsc(c)}')">${gsEsc(c)}</button>`;
+        document.getElementById('entryGridJunior').innerHTML = classes.filter(c => /^[זחט]/.test(c)).map(btn).join('') || '<p style="opacity:0.5;">אין כיתות</p>';
+        document.getElementById('entryGridSenior').innerHTML = classes.filter(c => /^י/.test(c)).map(btn).join('') || '<p style="opacity:0.5;">אין כיתות</p>';
+        loadTodayEntries();
+    } catch (e) { console.error(e); toast('שגיאה בטעינה', 'error'); }
+}
+async function loadTodayEntries() {
+    todayEntries = {};
+    try {
+        const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+        const rows = await api('late_arrivals?select=student_id,arrived_at&arrival_date=eq.' + d);
+        (rows || []).forEach(r => { if (!todayEntries[r.student_id]) todayEntries[r.student_id] = r.arrived_at; });
+    } catch (e) { console.error('loadTodayEntries', e); }
+}
+let entryPending = null;
+function selectStudentForEntry(id) {
+    const s = allStudents[id]; if (!s) return;
+    const t = todayEntries[id];
+    if (t) { toast(`${s.name} כבר נכנס היום ב-${gsHM(t)}`, 'info'); return; }
+    if (!confirm(`לאשר כניסה ל${s.name} (${s.class})?\nהכניסה תירשם עכשיו, והמחנך יראה שנכנס.`)) return;
+    entryRegister(id);
+}
+async function entryRegister(id) {
+    const s = allStudents[id];
+    let pin = ''; try { pin = JSON.parse(localStorage.getItem(GS_PIN) || '""'); } catch (e) { pin = ''; }
+    if (!pin) {
+        const v = (prompt('קוד שומר (פעם אחת במחשב הזה):') || '').trim(); if (!v) return;
+        try { if (!(await gsRpc('check_guard_pin', { p_pin: v }))) { toast('קוד שגוי', 'error'); return; } }
+        catch (e) { toast('אין חיבור', 'error'); return; }
+        try { localStorage.setItem(GS_PIN, JSON.stringify(v)); } catch (e) {}
+        pin = v;
+    }
+    let r;
+    try { r = await gsRpc('register_late', { p_pin: pin, p_device: 'מזכירות', p_student_id: id }); }
+    catch (e) { toast('הכניסה לא נרשמה — אין חיבור', 'error'); return; }
+    if (r && r.error === 'bad_pin') { try { localStorage.removeItem(GS_PIN); } catch (e) {} toast('קוד השומר הוחלף — נסו שוב', 'error'); return; }
+    if (!r || !r.ok) { toast('הכניסה לא נרשמה', 'error'); return; }
+    todayEntries[id] = r.arrived_at || new Date().toISOString();
+    renderModalStudents();
+    try { await logActivity('office_entry', `כניסה בלי כרטיס: ${s.name} (${s.class})`); } catch (e) {}
+    toast(r.duplicate ? `${s.name} כבר נרשם היום ב-${gsHM(r.arrived_at)}` : `✓ ${s.name} — הכניסה נרשמה ${gsHM(todayEntries[id])}. אפשר להכניס.`, 'success');
 }
 
 function closeStudentModal() {
@@ -988,6 +1066,16 @@ function renderModalStudents() {
         return;
     }
     
+    if (MODAL_MODE === 'entry') {
+        list.innerHTML = students.map(s => {
+            const t = todayEntries[s.id];
+            return `<div class="student-item${t ? ' released' : ''}" onclick="selectStudentForEntry('${s.id}')">
+                <div class="info"><h4>${gsEsc(s.name)}</h4><span>${gsEsc(s.class)}</span>
+                ${t ? `<span class="stu-badge b-released">🏫 נכנס ${gsHM(t)}</span>` : ''}</div>
+                <span class="material-icons-round" style="opacity:0.3;">chevron_left</span></div>`;
+        }).join('');
+        return;
+    }
     list.innerHTML = students.map(s => {
         const rel = todayReleases[s.id];
         const stateClass = rel ? (rel.status === 'released' ? ' released' : ' pending') : '';
@@ -1012,6 +1100,7 @@ function renderModalStudents() {
 }
 
 function selectStudentForRelease(id) {
+    if (MODAL_MODE === 'entry') return selectStudentForEntry(id);
     const rel = todayReleases[id];
     if (rel) {
         const msg = rel.status === 'released'
