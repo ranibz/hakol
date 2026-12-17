@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <!-- eshi/emergency/bitachon.html · v1.0.0 · 07/11/2026 · ranibz/hakol (מערכת החירום של גליל מערבי)
+     v1.2.0 · 17/12/2026 · רני: "כל תיק — שתהיה אפשרות PDF והדפסה". לכל אחד משני העותקים: 🖨️ הדפסה ו-📄 PDF.
+       PDF = אותה הדפסה; לפני — הסבר קצר "בחלון ההדפסה בחרו שמירה כ-PDF", ושם הקובץ נקבע לפי העותק, בית הספר והתאריך.
      תיק נתונים ושטח, ביטחון וחירום מוסדי — לפי המנחה והפורמט של משטרת ישראל ומשרד החינוך.
      v1.1.0 · טבלאות רחבות נגללות לרוחב בטלפון (הדף עצמו לא זז הצידה).
      ניווט בין הפרקים: פס פרקים קבוע למעלה (הפרק הנוכחי מודגש), תוכן העניינים לחיץ,
@@ -18,7 +20,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="1.1.0">
+<meta name="app-version" content="1.2.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -26,7 +28,7 @@
 /* עדכון אוטומטי (v1.1.0): דפדפן שפתח עותק ישן מהזיכרון — למשל לחיצה על קישור בוואטסאפ בטלפון —
    בודק מול האתר אם יש גרסה חדשה יותר, ואם כן טוען אותה מחדש פעם אחת. */
 (function(){
-  var V = '1.1.0', u = location.pathname;
+  var V = '1.2.0', u = location.pathname;
   if(navigator.onLine === false || !window.fetch) return;
   fetch(u + '?vcheck=' + Date.now(), {cache: 'no-store'})
     .then(function(r){ return r.ok ? r.text() : ''; })
@@ -235,7 +237,9 @@ function render(){
   const date = v(inst.fileDate) || (UPD ? new Date(UPD).toLocaleDateString('he-IL') : '');
   $('acts').innerHTML = `
     <button class="pr" id="pFull">🖨️ הדפסה — עותק 1 (מלא)</button>
+    <button class="pr" id="pFullPdf">📄 PDF — עותק 1</button>
     <button id="pExt">🖨️ עותקים 2–3 (בלי רשימות)</button>
+    <button id="pExtPdf">📄 PDF — עותקים 2–3</button>
     ${ROLE === 'edit' ? '<a href="bitachon-update.html">✏️ עדכון התיק</a>' : ''}
     <button id="out">יציאה</button>`;
   const otherImgs = rImages('other');
@@ -273,6 +277,9 @@ function render(){
   </div>`;
   $('pFull').onclick = () => doPrint(false);
   $('pExt').onclick = () => doPrint(true);
+  const pdfName = ext => 'תיק ביטחון וחירום מוסדי - '+(v((DATA.inst||{}).name)||'בית הספר')+' - '+(ext?'עותקים 2-3':'עותק 1')+' - '+todayStr();
+  $('pFullPdf').onclick = () => pdfTip(() => doPrint(false), pdfName(false));
+  $('pExtPdf').onclick = () => pdfTip(() => doPrint(true), pdfName(true));
   $('out').onclick = () => { ss.del(CODE_KEY); location.reload(); };
   document.querySelectorAll('.doc table').forEach(t => { const w = document.createElement('div'); w.className = 'tw'; t.before(w); w.appendChild(t); });
   buildNav();
@@ -344,6 +351,32 @@ async function doPrint(ext){
   window.print();
 }
 window.addEventListener('afterprint', () => document.body.classList.remove('ext'));
+
+/* v-pdf · 📄 PDF: אותה הדפסה, ובחלון ההדפסה בוחרים "שמירה כ-PDF". שם הקובץ — לפי כותרת הדף */
+function pdfTip(go, name){
+  let o = document.getElementById('pdfTip');
+  if(!o){ o = document.createElement('div'); o.id = 'pdfTip';
+    o.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.5);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px';
+    document.body.appendChild(o); }
+  o.innerHTML = '<div style="background:#fff;color:#14213d;max-width:420px;width:100%;border-radius:16px;padding:18px 20px;font-family:inherit;direction:rtl;box-shadow:0 20px 50px rgba(0,0,0,.3)">'+
+    '<div style="font-weight:900;font-size:1.15rem;margin-bottom:8px">📄 שמירה כ-PDF</div>'+
+    '<ol style="margin:0 0 14px;padding-inline-start:20px;line-height:1.7">'+
+    '<li>בחלון שייפתח, ב<b>"יעד"</b> / <b>"מדפסת"</b> בחרו <b>"שמירה כ-PDF"</b> (Save as PDF).</li>'+
+    '<li>לחצו <b>"שמירה"</b>. שם הקובץ: <b>'+name+'</b></li>'+
+    '<li>באייפון: "שיתוף" ← "הדפסה", ושם שוב "שיתוף" ← "שמירה בקבצים".</li></ol>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="pdfGo" style="font:inherit;font-weight:800;background:#1e3a8a;color:#fff;border:0;border-radius:10px;padding:10px 18px;cursor:pointer">המשך ←</button>'+
+    '<button id="pdfNo" style="font:inherit;font-weight:700;background:#eef1f7;color:#14213d;border:0;border-radius:10px;padding:10px 18px;cursor:pointer">ביטול</button></div></div>';
+  o.style.display = 'flex';
+  document.getElementById('pdfNo').onclick = () => { o.style.display = 'none'; };
+  document.getElementById('pdfGo').onclick = () => {
+    o.style.display = 'none';
+    const t0 = document.title; document.title = name;
+    window.addEventListener('afterprint', function back(){ document.title = t0; window.removeEventListener('afterprint', back); });
+    go();
+  };
+}
+const todayStr = () => new Date().toLocaleDateString('he-IL').replace(/\./g,'-');
+
 
 const saved = ss.get(CODE_KEY);
 if(saved) load(saved); else gate();
