@@ -1,5 +1,10 @@
 <!DOCTYPE html>
-<!-- גרסה: v73.6 | תאריך: 2026-12-15 | רני: "כשמחנך מקריא שמות בבוקר, שתהיה לו אפשרות בולטת לסמן תלבושת".
+<!-- גרסה: v73.7 | תאריך: 2026-12-20 | רני: "בנוכחות יומית אני רוצה שתהיה לי אפשרות כניסה מיידית ללא סיסמה, כולל הניהול — לראות אם היו למחנכים הערות".
+     מסך הניהול: אחרי סיסמה נכונה — "לזכור את המכשיר הזה?". אם כן, הסיסמה נשמרת בדפדפן של המכשיר הזה בלבד (localStorage gm_sysadm),
+     ומעכשיו ⚙️ ניהול / ?page=admin נפתחים מיד, בלי לשאול (גם כרטיסי התלמיד עובדים — השרת מקבל את אותה סיסמה).
+     בכל כניסה הסיסמה השמורה נבדקת שוב מול הטביעה — אם הסיסמה תוחלף, המכשיר פשוט יבקש אותה שוב.
+     במסך הניהול: "🔒 לשכוח את המכשיר הזה". דיווחי המחנכים נשארו ראשונים במסך (PATCH).
+     v73.6 | תאריך: 2026-12-15 | רני: "כשמחנך מקריא שמות בבוקר, שתהיה לו אפשרות בולטת לסמן תלבושת".
      בנוכחות היומית, ליד כל תלמיד כפתור 👕 גדול בצד שמאל של השורה (לא משנה נוכח/חסר). לחיצה = "בלי תלבושת היום":
      נרשם ב-outside_log (פרויקט הטיולים, kinds={uniform}, period=0, note "סומן בהקראת השמות") — אותה טבלה של "תלמידים בחוץ",
      כך שרכזת השכבה רואה את זה ב"היום"/"סיכום", ומורה אחר שינסה לרשום תלבושת יקבל "האירוע כבר נרשם".
@@ -880,6 +885,7 @@
         <div id="screen-sysadmin" class="screen">
             <button class="btn-back" onclick="showScreen('screen-events')"><span class="material-icons-round">arrow_forward</span> חזור</button>
             <div class="class-header-box"><h2>🛠️ ניהול מערכת</h2></div>
+            <div id="sysadmForgetBox" style="font-size:.9rem;color:#475569;margin:-4px 0 12px;display:flex;align-items:center;flex-wrap:wrap;gap:4px"></div>
 
             <!-- דיווחי מחנכים -->
             <div class="admin-section">
@@ -3849,11 +3855,32 @@ async function resetCard(i) {
 }
 
 // ========== v57: ניהול מערכת + דיווח בעיה ==========
+/* v73.7: מכשיר שזוכר — כניסה בלי סיסמה */
+const SYSADM_KEY = 'gm_sysadm';
+function sysadmSaved() { try { return localStorage.getItem(SYSADM_KEY) || ''; } catch (e) { return ''; } }
+function sysadmForget() {
+    try { localStorage.removeItem(SYSADM_KEY); } catch (e) {}
+    sysadmRememberUi(); toast('המכשיר נשכח — בפעם הבאה תתבקש סיסמה', 'ok');
+}
+function sysadmRememberUi() {
+    const b = document.getElementById('sysadmForgetBox'); if (!b) return;
+    b.innerHTML = sysadmSaved()
+        ? '🔓 המכשיר הזה זוכר את הסיסמה — כניסה מיידית. <button class="btn-admin" style="background:#7f8c8d;padding:6px 12px;margin-inline-start:6px" onclick="sysadmForget()">🔒 לשכוח את המכשיר הזה</button>'
+        : '🔒 במכשיר הזה תתבקש סיסמה בכל כניסה.';
+}
 async function openSysAdmin() {
-    const input = prompt('סיסמת ניהול:');
-    if (input === null) return;
-    if (!(await sysadminCheck(input))) { toast('סיסמה שגויה', 'err'); return; }
+    let input = sysadmSaved();
+    if (!(input && await sysadminCheck(input))) {
+        if (input) { try { localStorage.removeItem(SYSADM_KEY); } catch (e) {} }
+        input = prompt('סיסמת ניהול:');
+        if (input === null) return;
+        if (!(await sysadminCheck(input))) { toast('סיסמה שגויה', 'err'); return; }
+        if (confirm('לזכור את המכשיר הזה?\n\nבפעם הבאה תיכנס/י לניהול מיד, בלי סיסמה.\nלאשר רק בטלפון / במחשב האישי שלך.')) {
+            try { localStorage.setItem(SYSADM_KEY, input); } catch (e) {}
+        }
+    }
     sysadminPass = input; // v69: לשליפת כרטיסי תלמיד מהשרת
+    sysadmRememberUi();
     showScreen('screen-sysadmin');
     await loadData();
     renderIssues();
@@ -4701,7 +4728,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('userInfo').style.display = 'flex';
         enterAttendanceAs('summary');
     } else if (page === 'admin') {
-        // v72: קישור ישיר למסך הניהול (הסיסמה עדיין נדרשת)
+        // v72: קישור ישיר למסך הניהול (v73.7: במכשיר שזוכר — בלי סיסמה)
         openSysAdmin();
     } else if (page === 'attendance') {
         // קישור ישיר לנוכחות יומית
