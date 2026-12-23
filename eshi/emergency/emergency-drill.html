@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!-- גרסה: v73.10 | תאריך: 2026-12-23 | רני: "הטופס יופיע אוטומטית אצל מחנך הכיתה והוא יכול לעקוב אחרי כל תלמידיו".
+     בראש מסך הכיתה: "📄 תלונות על תלמידי הכיתה", עם מספר החדשות. כאן מוצג רק מספר, בלי שמות: המסך הזה פתוח לכל מי שיש לו
+     את הקישור. לחיצה פותחת את tluna.html (galil-students), שנפתח מהקישור האישי של המחנך. דורש galil-students/sql/tluna-v1.sql;
+     בלעדיו השורה לא מופיעה (MINOR). -->
 <!-- גרסה: v73.9 | תאריך: 2026-12-23 | רני: "שייכנס ישר למחנכים" + "שמחנך אחרי שנכנס לכיתה שלו יראה גם את אירועי היום בביה״ס, מלוח הגאנט".
      (1) קישור המחנכים (?page=attendance&role=teacher) נפתח ישר על בחירת הכיתה, בלי "בחר את תפקידך". מורה מקצועי —
          כפתור בתחתית המסך. כניסה מהמסך הראשי (בלי role) לא השתנתה.
@@ -540,7 +544,7 @@
     <div class="header">
         <div style="text-align:center;">
             <h1>🚨 מערכת חירום - גליל מערבי</h1>
-            <span class="header-credit">פיתוח - רני בן זאב | v73.9</span>
+            <span class="header-credit">פיתוח - רני בן זאב | v73.10</span>
         </div>
         <div id="userInfo" style="display:none;">
             <button class="btn-logout" onclick="logout()">יציאה</button>
@@ -764,6 +768,7 @@
             <p style="color:#7f8c8d; margin-bottom:15px;">סמן את התלמידים שהגיעו היום לבית הספר</p>
             <div id="evBox" class="ev-box" style="display:none"></div>
             <div id="olStrip" class="ol-strip" style="display:none" onclick="olOpen(false)"></div>
+            <div id="tlStrip" class="ol-strip" style="display:none" role="button" tabindex="0" onclick="tlOpen()"></div>
             <div id="uniCount" class="uni-count"></div>
             <div id="attendanceStudentList"></div>
             <button class="btn-finish" onclick="finishAttendance()">
@@ -1110,7 +1115,22 @@ function olStrip() {
     el.style.display = olRows.length ? '' : 'none';
     el.innerHTML = `📣 דיווחים על תלמידי הכיתה: <b>${olRows.length}</b> ב-14 הימים האחרונים${n ? ` · <b style="color:#c0392b">${n} חדשים</b>` : ''} <u>לצפייה</u>`;
 }
+/* v73.10 · טופסי תלונה — מספר בלבד; התוכן נפתח מהקישור האישי של המחנך */
+function tlOpen() { window.open('https://galil-students.netlify.app/tluna.html#class=' + encodeURIComponent(olKey(activeClass)), '_blank'); }
+async function tlCheck(cls) {
+    const el = document.getElementById('tlStrip'); if (!el) return;
+    el.style.display = 'none';
+    try {
+        const r = await fetch(TRIPS_SURL + '/rest/v1/rpc/tl_new_count', { method: 'POST', headers: { 'apikey': TRIPS_SKEY, 'Authorization': 'Bearer ' + TRIPS_SKEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_class: cls }) });
+        if (!r.ok) return;
+        const n = Number(await r.json()) || 0;
+        if (activeClass !== cls) return;
+        el.innerHTML = `📄 תלונות על תלמידי הכיתה${n ? ` · <b style="color:#c0392b">${n === 1 ? 'אחת חדשה' : n + ' חדשות'}</b>` : ''} <u>לצפייה</u>`;
+        el.style.display = '';
+    } catch (e) {}
+}
 async function olCheck(cls) {
+    tlCheck(cls);
     try { olRows = await olLoad(cls); } catch (e) { olRows = []; }
     if (activeClass !== cls) return;
     olStrip();
