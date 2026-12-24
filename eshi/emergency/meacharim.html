@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!--
+  eshi/emergency/meacharim.html · דוח מאחרים · v1.0.0 · 24.12.2026
+  רני: "דוח של המאחרים של השבוע האחרון".
+  ⬛ כל מי שנסרק בשער באיחור (late_arrivals), בכל בית הספר. נפתח על 7 הימים האחרונים.
+  ⬛ תקופה: 7 ימים / השבוע / החודש / טווח חופשי · סינון לשכבה או לכיתה · תצוגה לפי תלמיד, כיתה או יום · הדפסה ו-CSV.
+  ⬛ ?days=7 · ?class=<כיתה>. תלמיד שנסרק פעמיים באותו יום נספר פעם אחת, לפי השעה המוקדמת.
+  ⬛ נפתח רק עם המפתח שבקישור (?k=…). כאן כתוב רק ה-sha256 שלו (KEY_HASH); החלפת ה-hash מבטלת את הקישור הישן.
+     זה מונע כניסה מניחוש, ואינו הרשאה בשרת.
+  ⚠ קריאה בלבד, בלי SQL. מי שאיחר ולא נסרק אינו מופיע.
+  פיתוח: רני בן זאב
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>דוח מאחרים · v1.0.0</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{--p:#2c3e50;--no:#c0392b;--info:#2471a3;--bg:#ecf0f1;--line:#dde3ec;--mut:#5b6b7a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:#222;font-family:Rubik,system-ui,sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:14px 14px 40px}
+  .hdr{background:var(--p);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+  .hdr h1{margin:0;font-size:1.25rem}.hdr span{font-size:.9rem;opacity:.9}
+  .box{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px}
+  label{display:block;font-weight:700;font-size:.88rem;margin-bottom:5px}
+  .row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+  select,input{width:100%;min-width:0;padding:10px;border:1.5px solid var(--line);border-radius:9px;font:inherit;background:#fff;color:#222}
+  .seg{display:flex;flex-wrap:wrap;gap:7px}
+  .seg button,.act button{border:1.5px solid var(--line);background:#fff;color:var(--p);border-radius:20px;padding:9px 15px;font:inherit;font-weight:700;font-size:.9rem;cursor:pointer}
+  .seg button.on{background:var(--p);color:#fff;border-color:var(--p)}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:12px}
+  .card{background:#fff;border-radius:12px;padding:12px 6px;text-align:center}
+  .card b{display:block;font-size:1.7rem;font-weight:900}.card span{font-size:.82rem;color:var(--mut)}
+  .bar2{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .act{display:flex;gap:7px}
+  h2{font-size:1rem;margin:16px 0 4px;color:var(--p);display:flex;justify-content:space-between;border-bottom:2px solid var(--line);padding-bottom:5px}
+  .it{display:flex;gap:10px;align-items:baseline;padding:9px 2px;border-bottom:1px solid #eef2f6;break-inside:avoid}
+  .it .nm{flex:1;min-width:0}.it .nm b{font-size:1rem}.it small{color:var(--mut)}
+  .tm{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+  .tm span{background:#eaf3fa;color:#1b4f72;border-radius:7px;padding:2px 8px;font-size:.82rem}
+  .ct{font-weight:900;font-size:1.05rem;min-width:34px;text-align:center;border-radius:9px;padding:3px 7px;background:#eef2f6}
+  .ct.hi{background:var(--no);color:#fff}
+  .msg{text-align:center;color:var(--mut);padding:26px}
+  .note{font-size:.86rem;color:var(--mut);line-height:1.6}
+  .foot{text-align:center;color:var(--mut);font-size:.8rem}
+  @media(max-width:560px){.row{grid-template-columns:1fr 1fr}.row>div:first-child{grid-column:1/-1}}
+  @media print{body{background:#fff}.np{display:none!important}.wrap{max-width:none;padding:0}.box,.card{border:1px solid #ccc}
+    .hdr{background:#fff;color:#000;border-bottom:2px solid #000;border-radius:0}.ct,.tm span{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr"><h1>🛡️ דוח מאחרים</h1><span id="sub"></span></div>
+  <div class="box np">
+    <label>תקופה</label>
+    <div class="seg" id="pre"><button data-p="7">7 ימים אחרונים</button><button data-p="week">השבוע</button><button data-p="month">החודש</button></div>
+    <div class="row">
+      <div><label for="who">שכבה או כיתה</label><select id="who"><option value="">כל בית הספר</option></select></div>
+      <div><label for="from">מתאריך</label><input type="date" id="from"></div>
+      <div><label for="to">עד תאריך</label><input type="date" id="to"></div>
+    </div>
+  </div>
+  <div id="out"><div class="box msg">טוען…</div></div>
+  <div class="foot">v1.0.0 · פיתוח: רני בן זאב</div>
+</div>
+<script>
+const SURL='https://skfriefqnoxfzmamcokd.supabase.co',SKEY='sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* המסד מחזיר עד 1,000 שורות בפעם, ולכן מביאים עמוד אחר עמוד */
+async function all(p){let o=0,a=[];for(;;){const r=await fetch(`${SURL}/rest/v1/${p}&limit=1000&offset=${o}`,{headers:{apikey:SKEY,Authorization:'Bearer '+SKEY}});
+  if(!r.ok)throw new Error('שגיאה '+r.status);const x=await r.json();a=a.concat(x);if(x.length<1000)return a;o+=1000}}
+const il=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(d);
+const TODAY=il(new Date());
+const add=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const dow=s=>new Date(s+'T12:00:00Z').getUTCDay();
+const WD=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','שבת'];
+const he=s=>+s.slice(8)+'.'+ +s.slice(5,7);
+const tm=t=>new Date(t).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'});
+const nrm=s=>String(s||'').replace(/\s+/g,' ').trim(), grd=c=>c.replace(/['׳"״]/g,'').replace(/[\s-]*\d.*$/,'');
+const GO=['ז','ח','ט','י','יא','יב'];
+const cmpC=(a,b)=>GO.indexOf(grd(a))-GO.indexOf(grd(b))||a.localeCompare(b,'he',{numeric:true});
+let STU={},ROWS=null,VIEW='stu',SEQ=0,CSVR=[];
+function setPre(p){const f=p==='week'?add(TODAY,-dow(TODAY)):p==='month'?TODAY.slice(0,8)+'01':add(TODAY,-6);
+  $('from').value=f;$('to').value=TODAY;mark(p);load()}
+function mark(p){document.querySelectorAll('#pre button').forEach(b=>b.classList.toggle('on',b.dataset.p===p))}
+document.querySelectorAll('#pre button').forEach(b=>b.onclick=()=>setPre(b.dataset.p));
+['from','to'].forEach(i=>$(i).onchange=()=>{mark('');load()});
+$('who').onchange=()=>draw();
+async function load(){
+  const f=$('from').value,t=$('to').value,my=++SEQ;
+  if(!f||!t||f>t){$('out').innerHTML='<div class="box msg">בדקו את התאריכים</div>';return}
+  $('out').innerHTML='<div class="box msg">טוען…</div>';
+  try{
+    const r=await all(`late_arrivals?select=student_id,arrival_date,arrived_at&arrival_date=gte.${f}&arrival_date=lte.${t}&order=arrived_at.asc`);
+    if(my!==SEQ)return;
+    const seen=new Set();ROWS=r.filter(x=>{const k=x.student_id+'|'+x.arrival_date;if(seen.has(k))return false;seen.add(k);return true})
+      .map(x=>{const s=STU[String(x.student_id)]||{name:'תלמיד שאינו ברשימה',cls:'—'};return{id:String(x.student_id),d:x.arrival_date,t:tm(x.arrived_at),name:s.name,cls:s.cls}});
+    draw();
+  }catch(e){if(my===SEQ)$('out').innerHTML='<div class="box msg">לא הצלחנו לטעון את הדוח. '+esc(e.message)+'</div>'}
+}
+function draw(){
+  if(!ROWS)return;
+  const w=$('who').value,R=ROWS.filter(r=>!w||(w[0]==='g'?grd(r.cls)===w.slice(1):r.cls===w.slice(1)));
+  const f=$('from').value,t=$('to').value;
+  $('sub').textContent=`${he(f)}–${he(t)}.${t.slice(0,4)} · ${w?$('who').selectedOptions[0].textContent.trim():'כל בית הספר'}`;
+  CSVR=R;
+  if(!R.length){$('out').innerHTML='<div class="box msg">לא נסרקו מאחרים בתקופה הזאת.</div>';return}
+  const by=(L,k)=>{const m={};L.forEach(r=>(m[r[k]]=m[r[k]]||[]).push(r));return m};
+  const P=Object.values(by(R,'id')).sort((a,b)=>b.length-a.length||cmpC(a[0].cls,b[0].cls)||a[0].name.localeCompare(b[0].name,'he'));
+  const cnt=n=>`<span class="ct${n>=3?' hi':''}">${n}</span>`;
+  const stu=(a,c)=>`<div class="it"><div class="nm"><b>${esc(a[0].name)}</b>${c?` <small>· ${esc(a[0].cls)}</small>`:''}<div class="tm">${a.map(r=>`<span>${WD[dow(r.d)]} ${he(r.d)} · ${r.t}</span>`).join('')}</div></div>${cnt(a.length)}</div>`;
+  let h='';
+  if(VIEW==='stu')h=P.map(a=>stu(a,1)).join('');
+  else if(VIEW==='cls'){const C=by(R,'cls');h=Object.keys(C).sort(cmpC).map(c=>`<h2><span>${esc(c)}</span><span>${C[c].length}</span></h2>`+P.filter(a=>a[0].cls===c).map(a=>stu(a)).join('')).join('')}
+  else{const D=by(R,'d');h=Object.keys(D).sort().reverse().map(d=>`<h2><span>יום ${WD[dow(d)]} · ${he(d)}</span><span>${D[d].length}</span></h2>`+
+    D[d].map(r=>`<div class="it"><div class="nm"><b>${esc(r.name)}</b> <small>· ${esc(r.cls)}</small></div><small>${r.t}</small></div>`).join('')).join('')}
+  $('out').innerHTML=`<div class="cards"><div class="card"><b>${R.length}</b><span>איחורים</span></div><div class="card"><b>${P.length}</b><span>תלמידים</span></div>
+    <div class="card"><b>${P.filter(a=>a.length>1).length}</b><span>איחרו יותר מפעם</span></div></div>
+    <div class="box"><div class="bar2 np"><div class="seg">${[['stu','לפי תלמיד'],['cls','לפי כיתה'],['day','לפי יום']].map(([v,l])=>`<button class="${VIEW===v?'on':''}" onclick="VIEW='${v}';draw()">${l}</button>`).join('')}</div>
+      <div class="act"><button onclick="print()">🖨️ הדפסה</button><button onclick="csv()">⬇️ לאקסל</button></div></div>${h}</div>
+    <div class="box note">הדוח כולל רק תלמידים שנסרקו או נרשמו בכניסה. מי שאיחר ולא נסרק אינו מופיע. באדום: 3 איחורים ומעלה בתקופה.</div>`;
+}
+function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const t='\ufeff'+[['תאריך','יום','שעה','שם','כיתה']].concat(CSVR.map(r=>[he(r.d)+'.'+r.d.slice(0,4),WD[dow(r.d)],r.t,r.name,r.cls])).map(x=>x.map(q).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=`meacharim-${$('from').value}-${$('to').value}.csv`;a.click()}
+const KEY_HASH='5d200023e38cb8bae0d0f408ed676bf82b63f65e21751b4d6508ff55e6920b23';
+async function keyOk(){try{const k=new URLSearchParams(location.search).get('k')||'';
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_HASH}catch(e){return false}}
+(async()=>{
+  if(!await keyOk()){document.querySelectorAll('.box.np').forEach(b=>b.remove());$('out').innerHTML='<div class="box msg">הקישור לא תקין. בקשו קישור מרני.</div>';return}
+  try{
+    (await all('students?select=id,name,class,active&order=id')).forEach(s=>STU[String(s.id)]={name:s.name,cls:nrm(s.class)||'—',on:s.active!==false});
+    const C=[...new Set(Object.values(STU).filter(s=>s.on&&s.cls!=='—').map(s=>s.cls))].sort(cmpC);
+    $('who').innerHTML='<option value="">כל בית הספר</option>'+[...new Set(C.map(grd))].map(g=>`<option value="g${esc(g)}">שכבת ${esc(g)}</option>`+C.filter(c=>grd(c)===g).map(c=>`<option value="c${esc(c)}">&nbsp;&nbsp;${esc(c)}</option>`).join('')).join('');
+    const c=nrm(new URLSearchParams(location.search).get('class'));if(c&&C.includes(c))$('who').value='c'+c;
+  }catch(e){}
+  setPre('7');
+})();
+</script>
+</body>
+</html>
