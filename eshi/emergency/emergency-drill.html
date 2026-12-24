@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!-- גרסה: v73.12 | תאריך: 2026-12-24 | רני: "קישור ישיר לכאן לתת למזכירה ללא סיסמה". ?page=mazkira&k=… פותח את מסך הניהול
+     בלי סיסמה ובלי "חזור": דיווחי מחנכים, הוספת תלמיד, מעבר כיתה, תלמיד שעזב / החזרה. כרטיסי התלמיד והעלאת האקסל (שמחליפה
+     שכבות שלמות) מוסתרים שם. ⚠ המפתח שבקישור לא כתוב כאן, רק ה-sha256 שלו (MAZKIRA_HASH). כדי לבטל קישור שדלף — מחליפים
+     את ה-hash. זה מונע כניסה מניחוש, ואינו הרשאה בשרת (MINOR). -->
 <!-- גרסה: v73.11 | תאריך: 2026-12-24 | רני: "להוריד מכיתות האם את הקישור על תלונות, המערכת לא מוכנה".
      השורה "📄 תלונות על תלמידי הכיתה" מוסתרת. כשהמערכת תהיה מוכנה: TL_ON = true (PATCH). -->
 <!-- גרסה: v73.10 | תאריך: 2026-12-23 | רני: "הטופס יופיע אוטומטית אצל מחנך הכיתה והוא יכול לעקוב אחרי כל תלמידיו".
@@ -210,6 +214,7 @@
         
         /* מודל היסטוריה */
         /* v73.5 · דיווחי תלמידים בחוץ */
+        body.mazkira #screen-sysadmin > .btn-back, body.mazkira #sysadmForgetBox, body.mazkira .mz-hide { display:none !important; }
         .ev-box { background:#fff; border:1.5px solid #cfe0f1; border-radius:12px; padding:11px 14px; margin-bottom:12px; }
         .ev-box h3 { font-size:1rem; color:var(--primary); margin:0; }
         .ev-box h3 small { font-weight:400; color:#7f8c8d; }
@@ -546,7 +551,7 @@
     <div class="header">
         <div style="text-align:center;">
             <h1>🚨 מערכת חירום - גליל מערבי</h1>
-            <span class="header-credit">פיתוח - רני בן זאב | v73.11</span>
+            <span class="header-credit">פיתוח - רני בן זאב | v73.12</span>
         </div>
         <div id="userInfo" style="display:none;">
             <button class="btn-logout" onclick="logout()">יציאה</button>
@@ -959,7 +964,7 @@
             </div>
 
             <!-- v69: כרטיסי תלמיד -->
-            <div class="admin-section">
+            <div class="admin-section mz-hide">
                 <h3>🎫 כרטיסי תלמיד</h3>
                 <p style="color:#777; font-size:0.9rem; margin-bottom:8px;">כל תלמיד מקבל קישור אישי לכרטיס. הכרטיס מוצג לשומר כשנכנסים באיחור.</p>
                 <select id="cards-class" class="admin-search" onchange="loadClassCards()"><option value="">בחרו כיתה…</option></select>
@@ -968,7 +973,7 @@
             </div>
 
             <!-- העלאות אקסל -->
-            <div class="admin-section">
+            <div class="admin-section mz-hide">
                 <h3>📥 עדכון מצבות (Excel)</h3>
                 <div class="upload-zone" style="display:block;">
                     <p style="margin-bottom:10px; color:#777;">אלפוני שכבות — אפשר לבחור כמה קבצים יחד.<br>
@@ -4000,6 +4005,17 @@ function sysadmRememberUi() {
         ? '🔓 המכשיר הזה זוכר את הסיסמה — כניסה מיידית. <button class="btn-admin" style="background:#7f8c8d;padding:6px 12px;margin-inline-start:6px" onclick="sysadmForget()">🔒 לשכוח את המכשיר הזה</button>'
         : '🔒 במכשיר הזה תתבקש סיסמה בכל כניסה.';
 }
+/* v73.12: קישור המזכירה — בלי סיסמה, לפי המפתח שבקישור */
+const MAZKIRA_HASH = '6d092aeae8bbf424ba90c17f22cfc878c29395cf7bd68f542187040ef2f69ef3';
+async function openMazkira(k) {
+    let h = '';
+    try { h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k || '')))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) {}
+    if (h !== MAZKIRA_HASH) { toast('הקישור לא תקין. בקשו קישור חדש מרני', 'err'); return; }
+    document.body.classList.add('mazkira');
+    document.querySelector('#screen-sysadmin .class-header-box h2').textContent = '🗂️ מזכירות: ניהול תלמידים';
+    showScreen('screen-sysadmin');
+    renderIssues();
+}
 async function openSysAdmin() {
     let input = sysadmSaved();
     if (!(input && await sysadminCheck(input))) {
@@ -4862,6 +4878,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (page === 'admin') {
         // v72: קישור ישיר למסך הניהול (v73.7: במכשיר שזוכר — בלי סיסמה)
         openSysAdmin();
+    } else if (page === 'mazkira') {
+        openMazkira(params.get('k'));
     } else if (page === 'attendance') {
         // קישור ישיר לנוכחות יומית
         currentEvent = 'attendance';
