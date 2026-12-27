@@ -6,6 +6,7 @@
      · 📷 סריקת כרטיס התלמיד (gate_card, כמו באוטובוס הטכניון) בכל גיחה, לצד ההקראה. שתיהן מסמנות אותה רשימה.
      · גיחה לפי אישורי הורים: ברשימה רק מי שאישר. מי שאין לו אישור — אזהרה אדומה, ומסומן רק אם האחראי/ת בוחר/ת "יוצא/ת בכל זאת".
        "עדכון האישורים" קורא שוב ממערכת האישורים (gicha-ishur.js); הסיסמה נשמרת במכשיר בלבד.
+     · ?demo=<תאריך> — תצוגה לניסיון, כאילו היום הוא יום הגיחה: הכול עובד, והסימונים נשארים בדף בלבד ולא נשמרים.
      · גיחה בלי רשימה: רק מי שנסרק או נוסף לפי שם.
   רני: "הגיחות צריכות להיות מהירות, פחות חשוב כמה אוטובוסים, רק כמה תלמידים מאיזה שכבה או כיתות יצאו, כדי שזה יעדכן את המערכת מי מחוץ לביס.
         אם מגדירים בגנט גיחה… ביום הגיחה הוא לוחץ בלוח הגנט ויכול להקריא".
@@ -28,6 +29,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}.in{max-width:680px;margin:auto;padding:12px 16px}
 h1{font-size:1.3rem;margin:0;line-height:1.25}.sm{color:var(--soft);font-size:.95rem;margin:2px 0 0}
+.dm{background:#e8eef4;border:1.5px dashed #17212b;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:.98rem}
 .cnt{display:flex;align-items:baseline;gap:8px;margin-top:6px}.cnt b{font-size:2.4rem;line-height:1;color:var(--go);font-variant-numeric:tabular-nums}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px}.tabs button{flex:0 0 auto;font:inherit;font-weight:700;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:8px 14px;min-height:46px}.tabs small{display:block;font-weight:400;font-size:.8rem;color:var(--soft)}.tabs .on{border-color:var(--ink);background:var(--ink);color:#fff}.tabs .on small{color:#d5dce3}
 .st{display:flex;align-items:center;gap:12px;width:100%;font:inherit;font-size:1.12rem;text-align:start;background:#fff;color:var(--ink);border:1.5px solid var(--line);border-radius:12px;padding:12px 16px;min-height:58px;margin-top:8px}
@@ -43,7 +45,7 @@ details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 </style>
 </head>
 <body>
-<header><div class="in"><a id="gl" href="gantt.html?view=1" class="sm">ללוח הגנט</a><h1 id="t">גיחה</h1><p class="sm" id="s">טוען…</p><div class="cnt" id="c" hidden><b id="n">0</b><span id="nt"></span></div><div class="tabs" id="tabs" role="group" aria-label="כיתות"></div></div></header>
+<header><div class="in"><p class="dm" id="dm" hidden><b>תצוגה לניסיון.</b> אפשר לסמן ולסרוק, שום דבר לא נשמר.</p><a id="gl" href="gantt.html?view=1" class="sm">ללוח הגנט</a><h1 id="t">גיחה</h1><p class="sm" id="s">טוען…</p><div class="cnt" id="c" hidden><b id="n">0</b><span id="nt"></span></div><div class="tabs" id="tabs" role="group" aria-label="כיתות"></div></div></header>
 <main class="in"><button class="btn scan" id="scan" hidden>📷 סריקת כרטיסי תלמיד</button><div id="cam" hidden><div id="reader"></div></div><div id="note" role="status"></div><div id="ish"></div><div id="list"></div>
 <details id="add" hidden><summary>הוספת תלמיד/ה לפי שם</summary><input id="q" placeholder="הקלידו שם" autocomplete="off" aria-label="חיפוש תלמיד"><div id="qr"></div></details></main>
 <div class="foot" id="foot" hidden><div class="in"><button class="btn" id="back">חזרנו לבית הספר</button></div></div>
@@ -53,12 +55,17 @@ details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 const SURL='https://skfriefqnoxfzmamcokd.supabase.co',SKEY='sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0',TURL='https://ohxnrjtdenylcwnszzfq.supabase.co',TKEY='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),enc=encodeURIComponent;
 async function call(base,key,path,o={}){const r=await fetch(base+'/rest/v1/'+path,{method:o.method||'GET',body:o.body,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:o.prefer||''}});const t=await r.text();if(!r.ok)throw new Error(t.slice(0,200)||r.status);return t?JSON.parse(t):null}
-const hk=(p,o)=>call(SURL,SKEY,p,o),tr=(p,o)=>call(TURL,TKEY,p,o);
+const DEMO=/^\d{4}-\d\d-\d\d$/.test(new URLSearchParams(location.search).get('demo')||'')?new URLSearchParams(location.search).get('demo'):'';
+/* ניסיון: קוראים את הרשימות האמיתיות, אבל כל כתיבה נשארת בזיכרון של הדף */
+const DM=[];async function demoTr(p,o={}){const q=new URLSearchParams(p.split('?')[1]||'');if(o.method==='POST'){JSON.parse(o.body).forEach(x=>DM.push({returned_at:null,...x,id:DM.length+1}));return null}
+  const L=DM.filter(r=>['trip_name','student_id','is_active'].every(k=>!q.get(k)||String(r[k])===q.get(k).slice(3)));if(o.method==='PATCH'){L.forEach(r=>Object.assign(r,JSON.parse(o.body)));return null}return L.map(r=>({...r}))}
+const hk=(p,o)=>DEMO&&o&&o.method&&!p.startsWith('rpc/')?Promise.resolve(null):call(SURL,SKEY,p,o),tr=(p,o)=>DEMO?demoTr(p,o):call(TURL,TKEY,p,o);
 const dayOf=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d)),today=()=>dayOf(Date.now()),hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),he=s=>{const [y,m,d]=s.split('-');return new Intl.DateTimeFormat('he',{weekday:'long'}).format(new Date(+y,m-1,+d))+' '+(+d)+'.'+(+m)};
 const ID=new URLSearchParams(location.search).get('e')||'';
 if(new URLSearchParams(location.search).get('view')!=='1')$('gl').href='gantt.html';
+if(DEMO){$('gl').href='gantt.html?view=1&scale=week&demo='+DEMO;$('dm').hidden=false}
 let EV=null,CFG=null,STU=[],ON=[],EXTRA=[],TAB='',BUSY=0,SEQ=0;const PEND=new Set();
-const live=()=>EV&&today()>=EV.start_date&&today()<=EV.end_date;
+const live=()=>EV&&!!DEMO||EV&&today()>=EV.start_date&&today()<=EV.end_date;
 const act=()=>ON.filter(r=>r.is_active),isOut=id=>ON.some(r=>r.is_active&&String(r.student_id)===String(id));
 const note=(t,b)=>{$('note').innerHTML=t?`<div class="msg${b?' bad':''}">${esc(t)}</div>`:''};
 const err=e=>/fetch|network|load failed/i.test(String(e&&e.message))?'אין חיבור. הסימון לא נשמר, נסו שוב.':'השמירה נכשלה: '+String(e&&e.message||e).slice(0,120);
@@ -120,7 +127,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]')
     BUSY=1;b.disabled=true;b.textContent='שומר…';
     try{await load();const L=act();await tr('trip_attendance_status?is_active=eq.true&trip_name=eq.'+enc(CFG.tag),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})});
       let m='';try{await hk('daily_attendance',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify(L.filter(r=>!String(r.student_id).startsWith('ishur:')).map(r=>({student_id:r.student_id,status:'present'})))})}catch(x){m=' הסימון "נוכח" במצבת של היום לא נשמר, אז עדכנו את המחנכים.'}
-      await load();note(L.length+' תלמידים חזרו, והם כבר לא מסומנים מחוץ לבית הספר.'+m)}catch(x){note(err(x),1)}
+      await load();note(L.length+' תלמידים חזרו, והם כבר לא מסומנים מחוץ לבית הספר.'+m+(DEMO?' (ניסיון בלבד)':''))}catch(x){note(err(x),1)}
     BUSY=0;delete b.dataset.sure;b.disabled=false;render();scrollTo(0,0)}});
 let QT=0;$('q').addEventListener('input',()=>{clearTimeout(QT);QT=setTimeout(async()=>{const v=$('q').value.trim();if(v.length<2){$('qr').innerHTML='';return}
   try{FOUND=(await hk('students?select=id,name,class&name=ilike.'+enc('*'+v.replace(/[*%,()]/g,' ')+'*')+'&order=name&limit=12')||[]);$('qr').innerHTML=FOUND.map(s=>`<button class="st" data-a="${esc(s.id)}" ${isOut(s.id)?'disabled':''}><span>${esc(s.name)} · ${esc(s.class)}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${isOut(s.id)?'כבר יצא/ה':'הוספה'}</i></button>`).join('')||'<div class="msg">לא נמצא.</div>'}catch(e){$('qr').innerHTML='<div class="msg bad">אין חיבור.</div>'}},250)});
