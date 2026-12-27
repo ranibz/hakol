@@ -1,4 +1,4 @@
-/* eshi/emergency/gantt-yom.js · v1.1.0 · 27.12.2026 · פיתוח: רני בן זאב
+/* eshi/emergency/gantt-yom.js · v1.2.0 · 27.12.2026 · פיתוח: רני בן זאב
    רני: "כשהלוח במצב מנהל, וביומי, שיהיו בצד כל הנתונים של אותו יום: כמה הגיעו לבית הספר, לפי שכבות, כיתות, חטיבות,
         מי יצא מבית הספר, מי איחר, מי בגיחה ועוד".
    ⬛ קריאה בלבד. מוצג רק בלוח לעריכה (לא ב-?view=1), בתצוגה היומית.
@@ -9,7 +9,8 @@
    ⬛ v1.1.0 · "דורש תשומת לב" (רק היום): חסרים 3 ימי לימוד ברצף ומעלה, גיחות היום (מה מתוכנן, מה יצא, מה חזר), וכיתות בלי נוכחות עם
       וואטסאפ למחנך (class_teachers, אותה הודעה ואותו סימון "נשלח" של מסך הסיכום).
       ברצף לא נספרים, וגם לא שוברים אותו: יום שהכיתה לא מולאה בו, יום שהתלמיד היה בו בגיחה או בטיול, שבת, ושישי בלי אף כניסה בשער.
-   ⬛ דיווחי "תלמידים בחוץ" (לא בשיעור, תלבושת, משמעת) — מספרים בלבד, בלי שמות. */
+   ⬛ v1.2.0 · רני: "איך אפשר להכניס גם את הנתונים ממי בחוץ, תלבושות, משמעת". דיווחי "תלמידים בחוץ" (outside.html, וגם 👕 בהקראת השמות)
+      מוצגים בשמות, עם השעה והשיעור, וכפתור לרישום. הפירוט החופשי של אירוע לא מוצג כאן, רק "יש פירוט": הלוח נפתח בלי סיסמה. */
 window.YOM=(()=>{
   const TU='https://ohxnrjtdenylcwnszzfq.supabase.co/rest/v1/',TK='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
   const il=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d)),hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'});
@@ -74,7 +75,7 @@ window.YOM=(()=>{
       soft('שחרורים',all(api,'student_releases?select=*&status=eq.released&'+win('released_at')+'&order=released_at')),
       soft('גיחות וטיולים',live?all(trips,'trip_attendance_status?is_active=eq.true&select=student_id,student_name,trip_id,source_type,trip_name,left_school_at,returned_at&order=id')
         :all(trips,'trip_attendance_status?left_school_at=gte.'+add(d,-8)+'T00:00:00Z&left_school_at=lte.'+add(d,1)+'T00:00:00Z&select=student_id,student_name,trip_id,source_type,trip_name,left_school_at,returned_at&order=id')),
-      soft('דיווחים',all(trips,'outside_log?select=kinds,seen_at&'+win('seen_at')+'&order=id'))]);
+      soft('דיווחים',all(trips,'outside_log?select=kinds,seen_at,student_id,student_name,class_name,period,note&'+win('seen_at')+'&order=id'))]);
     const S={};let marked=true;
     if(live){
       const [day,la]=await Promise.all([all(api,'daily_attendance?select=student_id,status&order=student_id'),api('app_state?key=eq.last_active_date&select=value').catch(()=>[])]);
@@ -98,7 +99,7 @@ window.YOM=(()=>{
     const TR={},seen=new Set();
     R.forEach(r=>{const k=r.trip_name||'גיחה',id=String(r.student_id);if(seen.has(k+id))return;seen.add(k+id);const s=S[id],p=String(r.student_name||'').split(' · ');
       (TR[k]=TR[k]||[]).push({n:s?s.n:p[0],c:s?s.c:nc(p[1]),t:hm(r.left_school_at),b:r.returned_at&&il(r.returned_at)===d?hm(r.returned_at):''});if(s){s.st='out';s.why=k}});
-    const K={outside:0,uniform:0,discipline:0};log.filter(r=>il(r.seen_at)===d).forEach(r=>(r.kinds&&r.kinds.length?r.kinds:['outside']).forEach(k=>K[k]=(K[k]||0)+1));
+    const K={outside:[],uniform:[],discipline:[]};log.filter(r=>il(r.seen_at)===d).forEach(r=>(r.kinds&&r.kinds.length?r.kinds:['outside']).forEach(k=>{if(K[k])K[k].push({n:(S[r.student_id]||{}).n||r.student_name||'תלמיד/ה',c:(S[r.student_id]||{}).c||nc(r.class_name),t:hm(r.seen_at),p:r.period,x:!!r.note&&r.period!==0})}));
     let prev='';if(!(live?Object.values(S).some(s=>s.st!=='none'):marked)){const q=await soft('ימים קודמים',api('event_history?select=event_date&event_type=eq.daily_attendance&present_count=gte.50&event_date=lt.'+d+'&order=event_date.desc&limit=12'));const lt=new Set((await soft('איחורים קודמים',all(api,'late_arrivals?select=arrival_date&arrival_date=gte.'+add(d,-21)+'&arrival_date=lt.'+d+'&order=arrival_date'))).map(x=>x.arrival_date));prev=(q.map(x=>x.event_date).find(x=>{const w=new Date(x+'T12:00:00Z').getUTCDay();return w!==6&&(w!==5||lt.has(x))}))||''}
     const A=live&&!sat(d)?await attn(d,S,soft).catch(()=>{bad.push('דורש תשומת לב');return null}):null;
     const names={};stu.forEach(s=>names[s.id]={n:s.name,c:nc(s.class)});
@@ -131,7 +132,8 @@ window.YOM=(()=>{
       row('late','#7a5bb0','איחרו (נכנסו בשער)',ln,()=>ppl(x.late,s=>' · '+s.t))+
       (x.marked?`<h3 class="t">לפי חטיבה, שכבה וכיתה</h3><table><thead><tr><th></th><th>הגיעו</th><th>חסרים</th><th>בחוץ</th><th>לא סומנו</th></tr></thead><tbody>${tbl}</tbody></table>`:'')+
       (!x.A&&x.marked&&un.length?`<h3 class="t">כיתות בלי נוכחות (${un.length})</h3><p class="chips">${un.map(c=>`<span>${esc(c)}</span>`).join('')}</p>`:'')+
-      `<h3 class="t">דיווחים ${x.live?'היום':'באותו יום'}</h3><p class="rp"><span>לא בשיעור <b>${x.K.outside}</b></span><span>תלבושת <b>${x.K.uniform}</b></span><span>משמעת <b>${x.K.discipline}</b></span></p>`+
+      `<h3 class="t">דיווחי מורים ${x.live?'היום':'באותו יום'}</h3>`+[['outside','#0f766e','לא בשיעור'],['uniform','#5b6875','תלבושת'],['discipline','#8a1f3d','אירועי משמעת']].map(([k,c,l])=>row('k:'+k,c,l,x.K[k].length,()=>ppl(x.K[k],s=>' · '+(s.p===0?'בהקראת השמות':(s.p?'שיעור '+s.p:'הפסקה')+', '+s.t)+(s.x?' · יש פירוט':'')))).join('')+
+      `<p class="lk" style="margin-top:6px">${x.live?'<a href="https://galil-students.netlify.app/outside.html?grade=all" target="_blank" rel="noopener">רישום תלמיד, ופירוט האירועים</a>':'<a href="https://galil-students.netlify.app/outside.html?grade=all" target="_blank" rel="noopener">פירוט האירועים</a>'}</p>`+
       (x.bad.length?`<p class="er">לא נטענו: ${x.bad.join(', ')}. המספרים שלהם חסרים כאן.</p>`:'')+
       `<p class="lk"><a href="emergency-drill.html?page=summary">למסך הנוכחות המלא</a><a href="nochehut-history.html">היסטוריה וסטטיסטיקה</a></p>`;
   }
