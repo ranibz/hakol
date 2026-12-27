@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<!-- eshi/emergency/gantt.html · v1.10.0 · 2026-12-27 · בית חינוך גליל מערבי
+<!-- eshi/emergency/gantt.html · v1.11.0 · 2026-12-27 · בית חינוך גליל מערבי
+
+     v1.11.0 · רני: "למטה כתוב מבחנים, למה הם לא שם? כדי לא להעמיס את הלוח, אם יש ביום מסוים מבחן או יותר יהיה כתוב מבחנים
+     ולחיצה תפרט". אירוע שמסומן "📝 מבחן" יורד משורת החטיבה לשורת המבחנים שלה: פס אחד ליום, יחד עם מבחני לוח המבחנים.
+     ⬛ הסימון הוא צבע האירוע (צבע שורת המבחנים), ולכן אין שינוי בטבלה ואין SQL. גיחה נשארת בשורה הרגילה (MINOR).
 
      v1.10.0 · רני: "הקבוצה לא הומוגנית, אני רוצה שתי אפשרויות: סריקה (לאפשר בכל הגיחות גם הקראה וגם סריקה) והקראה לפי מי שיש לו
      אישור הורים". בהגדרת גיחה בוחרים מאיפה הרשימה: כיתות שלמות, אישורי הורים, או בלי רשימה (רק סריקה). gicha-ishur.js (MINOR).
@@ -381,15 +385,16 @@ body.viewonly .dtrk h2 button{display:none}
     </div>
 
     <label>מסלול</label>
-    <select id="fTrack">
+    <select id="fTrack" onchange="exDraw()">
       <option value="vacation">🏖️ חופשות</option>
       <option value="holidays">חגים ומועדים</option>
       <option value="junior">חט״ן</option>
       <option value="senior">חט״ע</option>
     </select>
 
-    <label>צבע</label>
-    <div class="swatches" id="fColors"></div>
+    <label class="gt"><input type="checkbox" id="fEx" onchange="exDraw()"> 📝 מבחן: יופיע בשורת "מבחנים" ולא בשורת החטיבה</label>
+    <div id="fColBox"><label>צבע</label>
+    <div class="swatches" id="fColors"></div></div>
 
     <label>הערה (לא חובה)</label>
     <textarea id="fNotes" placeholder="פרטים, אחראי, מיקום…"></textarea>
@@ -671,10 +676,17 @@ async function loadExams(y){
   }catch(e){ return {}; }
   return out;
 }
+/* אירוע גנט שמסומן כמבחן. הסימון: צבע שורת המבחנים של החטיבה */
+const EXC={senior:'#4c1d95',junior:'#0f766e'};
+const isExEv=e=>!!EXC[e.track]&&Object.values(EXC).indexOf(e.color)>-1&&!GICHA[e.id];
+function exEvents(dateIso, kind){
+  return EVENTS.filter(e=>'ex_'+e.track===kind&&isExEv(e)&&e.start_date<=dateIso&&e.end_date>=dateIso)
+    .map(e=>({ev:e, subject_base:e.title, title:e.notes||''}));
+}
 function examsOn(dateIso, kind){
   const list=EXAMS[dateIso]||[];
   const g = kind==='ex_junior' ? JUNIOR_G : SENIOR_G;
-  return list.filter(r=>g.indexOf(r.grade)>-1);
+  return list.filter(r=>g.indexOf(r.grade)>-1).concat(exEvents(dateIso,kind));
 }
 
 /* ================= פריסה =================
@@ -694,7 +706,7 @@ function segmentsFor(y, m){
   const first = mk(y,m,1), last = mk(y,m,daysIn(y,m));
   const segs = [];
   EVENTS.forEach(e=>{
-    if(e._b < first || e._a > last) return;
+    if(e._b < first || e._a > last || isExEv(e)) return;
     const a = e._a < first ? first : e._a;
     const b = e._b > last  ? last  : e._b;
     segs.push({ev:e, from:a.getUTCDate(), to:b.getUTCDate(),
@@ -794,7 +806,7 @@ function segsOn(days, tr){
     return out;
   }
   EVENTS.forEach(e=>{
-    if(e.track!==tr.k || e.end_date<days[0] || e.start_date>days[end]) return;
+    if(e.track!==tr.k || isExEv(e) || e.end_date<days[0] || e.start_date>days[end]) return;
     out.push({ev:e, tr:tr, from:Math.max(0,days.indexOf(e.start_date)),
       to:e.end_date>days[end]?end:days.indexOf(e.end_date),
       cut:e.start_date<days[0]||e.end_date>days[end]});
@@ -809,6 +821,7 @@ function segsOn(days, tr){
   return out;
 }
 function examLine(x){
+  if(x.ev) return x.subject_base+(x.title?' · '+x.title.replace(/\n/g,' · '):'');
   return x.subject_base+(x.level?' '+x.level:'')+' — '+
     (x.scope==='grade'?'כל שכבה '+x.grade:(x.class_name||''))+
     (x.hour?' · שעה '+x.hour+(x.hour_end&&x.hour_end!==x.hour?'–'+x.hour_end:''):'');
@@ -872,7 +885,7 @@ function dayHtml(ds){
       const col=segCol(s), st=`style="background-color:${col};color:${inkOn(col)}"`;
       if(s.exam) return s.list.map(x=>`<div class="dev ex" ${st}
         onclick="openExams('${ds}','${tr.k}')"><b>${esc(x.subject_base+(x.level?' '+x.level:''))}</b>
-        <span>${esc(examLine(x).split(' — ').slice(1).join(' — '))}</span>${
+        <span>${x.ev?'':esc(examLine(x).split(' — ').slice(1).join(' — '))}</span>${
         x.title&&x.title!==x.subject_base?`<p>${esc(x.title)}</p>`:''}</div>`).join('');
       if(s.auto) return `<div class="dev auto" ${st}><b>${esc(s.title)}</b></div>`;
       const e=s.ev;
@@ -960,9 +973,7 @@ function render(){
           /* פס מבחנים — תווית אחת, והפירוט בלחיצה. */
           if(s.exam){
             const start0=s.from+off;
-            const tip=s.list.map(x=>'· '+x.subject_base+(x.level?' '+x.level:'')+
-              ' — '+(x.scope==='grade'?'כל שכבה '+x.grade:x.class_name)+
-              (x.hour?' · שעה '+x.hour:'')).join('\n');
+            const tip=s.list.map(x=>'· '+examLine(x)).join('\n');
             tracks += `<div class="bar" style="grid-column:${start0}/span 1;
                  margin-top:-19px;background-color:${tr.c};color:#fff;cursor:pointer"
                  title="${esc(s.list.length+' מבחנים\n'+tip)}"
@@ -1008,6 +1019,17 @@ function drawColors(){
   document.getElementById('fColors').innerHTML = COLORS.map(c=>
     `<div class="sw${c===PICKCOL?' on':''}" style="background:${c}"
       onclick="pickColor('${c}')"></div>`).join('');
+}
+/* מבחן: רק בחט״ן ובחט״ע. הצבע נקבע לבד */
+function exDraw(){
+  const k=document.getElementById('fTrack').value, x=document.getElementById('fEx');
+  x.parentElement.style.display=EXC[k]?'':'none'; if(!EXC[k]) x.checked=false;
+  document.getElementById('fColBox').style.display=x.checked?'none':'';
+}
+function exOpen(on){
+  document.getElementById('fEx').checked=on;
+  if(on) PICKCOL=(TRACKS.find(t=>t.k===document.getElementById('fTrack').value)||{}).c||COLORS[0];
+  drawColors(); exDraw();
 }
 function pickColor(c){ PICKCOL=c; drawColors(); }
 
@@ -1144,7 +1166,7 @@ function openNew(track, day){
   document.getElementById('fFrom').value=d;
   document.getElementById('fTo').value=d;
   PICKCOL = (TRACKS.find(t=>t.k===(track||'senior'))||{}).c || COLORS[0];
-  drawColors();
+  exOpen(false);
   document.getElementById('mErr').classList.remove('on');
   document.getElementById('ov').classList.add('on');
   gOpen(null);
@@ -1161,7 +1183,7 @@ function openEdit(id){
   document.getElementById('fTrack').value=e.track;
   document.getElementById('fFrom').value=e.start_date;
   document.getElementById('fTo').value=e.end_date;
-  PICKCOL=e.color||COLORS[0]; drawColors();
+  PICKCOL=e.color||COLORS[0]; exOpen(!!EXC[e.track]&&Object.values(EXC).indexOf(e.color)>-1);
   gOpen(GICHA[e.id]);
   document.getElementById('mErr').classList.remove('on');
   document.getElementById('ov').classList.add('on');
@@ -1192,8 +1214,11 @@ function openExams(dateIso, kind){
     '<h3 style="margin:0 0 3px">מבחנים · '+esc(ttl)+'</h3>'+
     '<p style="margin:0 0 13px;color:#6a6f8a;font-size:.85rem">'+
       (kind==='ex_junior'?'חטיבת הביניים':'חטיבה עליונה')+
-      ' · לשינוי — בלוח המבחנים</p>'+
-    list.map(x=>'<div style="border-top:1px solid #e3e0ee;padding:9px 0">'+
+      (list.some(x=>!x.ev)?' · לשינוי — בלוח המבחנים':'')+'</p>'+
+    list.map(x=>x.ev?'<div style="border-top:1px solid #e3e0ee;padding:9px 0;display:flex;gap:10px;align-items:center"><div style="flex:1"><b>'+
+      esc(x.subject_base)+'</b>'+(x.title?'<div style="font-size:.86rem;color:#6a6f8a;white-space:pre-line">'+esc(x.title)+'</div>':'')+'</div>'+
+      (VIEW?'':'<button onclick="document.getElementById(\'exOv\').remove();openEdit(\''+x.ev.id+'\')" style="background:#efedf7;border:0;border-radius:10px;padding:10px 14px;min-height:42px;font-family:inherit;font-weight:800;font-size:.86rem;cursor:pointer">עריכה</button>')+'</div>'
+    :'<div style="border-top:1px solid #e3e0ee;padding:9px 0">'+
       '<b>'+esc(x.subject_base)+(x.level?' '+esc(x.level):'')+'</b>'+
       '<div style="font-size:.86rem;color:#6a6f8a">'+
         (x.scope==='grade'?'כל שכבה '+esc(x.grade):esc(x.class_name||''))+
@@ -1203,9 +1228,9 @@ function openExams(dateIso, kind){
         ?'<div style="font-size:.84rem">'+esc(x.title)+'</div>':'')+
       '</div>').join('')+
     '<div style="margin-top:15px;display:flex;gap:8px">'+
-      '<a href="mivchanim-luach.html?grade='+encodeURIComponent(list[0].grade)+
+      (!list.some(x=>!x.ev)?'':'<a href="mivchanim-luach.html?grade='+encodeURIComponent(list.find(x=>!x.ev).grade)+
         '" style="text-decoration:none;background:#4c1d95;color:#fff;border-radius:10px;'+
-        'padding:8px 16px;font-weight:800;font-size:.86rem">ללוח המבחנים</a>'+
+        'padding:8px 16px;font-weight:800;font-size:.86rem">ללוח המבחנים</a>')+
       '<button onclick="document.getElementById(\'exOv\').remove()" '+
         'style="background:#efedf7;border:0;border-radius:10px;padding:8px 16px;'+
         'font-family:inherit;font-weight:800;font-size:.86rem;cursor:pointer">סגירה</button>'+
@@ -1228,6 +1253,7 @@ async function saveEvent(){
   if(!title) return showErr('חובה לתת שם לאירוע.');
   if(!a||!b)  return showErr('חובה למלא תאריך התחלה וסיום.');
   const gOn=document.getElementById('gOn').checked;
+  if(gOn&&document.getElementById('fEx').checked) return showErr('אירוע הוא מבחן או גיחה. בטלו אחד מהסימונים.');
   if(gOn&&GMODE==='cls'&&!GSEL.size) return showErr('זו גיחה, אז צריך לבחור מי יוצא: שכבה או כיתות.');
   if(gOn&&GMODE==='ok'&&!(GEV&&GRES)) return showErr('צריך לבחור את אישור ההורים של הגיחה, ולחכות שהרשימה תיטען.');
   if(b<a){ const t=a; a=b; b=t; }   /* תאריכים הפוכים מתוקנים בשקט */
@@ -1235,7 +1261,7 @@ async function saveEvent(){
      כי שבוע אחד עלול לגעת בשתי שנות לימודים. */
   const ys = EDIT ? EDIT.year_start : SCALE==='year' ? YEAR : schoolYear(a);
   const row={year_start:ys, track:document.getElementById('fTrack').value,
-             title:title, start_date:a, end_date:b, color:PICKCOL,
+             title:title, start_date:a, end_date:b, color:document.getElementById('fEx').checked?EXC[document.getElementById('fTrack').value]:PICKCOL,
              notes:(document.getElementById('fNotes').value||'').trim()||null};
   const btn=document.getElementById('mGo'); btn.disabled=true; btn.textContent='שומר…';
   try{
