@@ -419,7 +419,7 @@ body.viewonly .dtrk h2 button{display:none}
 
 <div class="toast" id="toast"></div>
 
-<script src="gicha-ishur.js?v=1"></script>
+<script src="gicha-ishur.js?v=2"></script>
 <script>
 const SURL = 'https://skfriefqnoxfzmamcokd.supabase.co';
 const SKEY = 'sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0';
@@ -1053,8 +1053,14 @@ async function gOkDraw(err){
   const box=document.getElementById('gOk'), sum=document.getElementById('gSum');
   sum.textContent=GRES?(GRES.ok.length+GRES.okx.length)+' תלמידים עם אישור, מתוך '+GRES.total+' שקיבלו את הטופס'+(GRES.okx.length?'. '+GRES.okx.length+' מהם לא נמצאו במצבת ויופיעו בשם בלבד: '+GRES.okx.map(x=>x.n).join(', '):''):'';
   const p=GI.pwd('');
-  if(!p||err==='pw'){
-    box.innerHTML=`<label for="gPw">סיסמת הרכזים של אישורי ההורים (פעם אחת, נשמרת במכשיר הזה)</label><div class="gr"><input type="password" id="gPw" autocomplete="off" style="flex:1;min-width:130px;margin:0"><button type="button" onclick="gPwGo()">כניסה</button></div>${err?'<div style="color:#b42318;font-weight:700;margin-bottom:8px">הסיסמה לא נכונה</div>':''}`; return; }
+  /* v1.10.0 · שתי דרכים: סיסמת הרכזים (כל האישורים), או קישור האישור עם סיסמת המעקב שלו */
+  if(!p&&GEV&&GRES&&!err){ box.innerHTML=`<div class="gr"><b style="flex:1">${esc(GEV.title)}</b><button type="button" onclick="GEV=null;GRES=null;gOkDraw()">החלפת אישור</button></div>`; return; }
+  if(!p||err==='pw'||err==='link'){
+    const l0=(document.getElementById('gLk')||{}).value||'';
+    box.innerHTML=`<label for="gLk">קישור האישור (הקישור להורים או קישור המעקב)</label><input id="gLk" dir="ltr" autocomplete="off" placeholder="…consent.html?e=" value="${esc(l0)}">
+      <label for="gPw">סיסמת המעקב של האישור</label><div class="gr"><input type="password" id="gPw" autocomplete="off" style="flex:1;min-width:130px;margin:0"><button type="button" onclick="gPwGo()">כניסה</button></div>
+      ${err?`<div role="alert" style="color:#b42318;font-weight:700;margin-bottom:8px">${err==='link'?'הקישור לא מוכר. העתיקו אותו שוב מדף האישורים.':l0?'הסיסמה לא מתאימה לאישור הזה.':'עם סיסמת מעקב צריך להדביק גם את קישור האישור.'}</div>`:''}
+      <div style="font-size:.85rem;color:var(--muted);margin-bottom:8px">עם סיסמת הרכזים אפשר להשאיר את הקישור ריק ולבחור מרשימה.</div>`; return; }
   if(!GLIST&&!err){ box.textContent='טוען את האישורים…';
     try{ GLIST=await GI.list(p); }catch(e){ if(/סיסמה/.test(e.message)){ GI.forget(); return gOkDraw('pw'); } return gOkDraw('net'); }
     if(GMODE!=='ok') return; }
@@ -1062,9 +1068,15 @@ async function gOkDraw(err){
   box.innerHTML='<label for="gEv">איזה אישור הורים?</label><select id="gEv" onchange="gPick(this.value)"><option value="">בחירה מהרשימה</option>'+
     GLIST.map(e=>`<option value="${esc(e.event_code)}"${GEV&&GEV.code===e.event_code?' selected':''}>${esc(e.title)} · ${+e.approved||0} מתוך ${+e.students||0}</option>`).join('')+'</select>';
 }
-async function gPwGo(){ const v=document.getElementById('gPw').value.trim(); if(!v) return;
-  document.getElementById('gOk').textContent='בודק…';
-  try{ GLIST=await GI.list(v); gOkDraw(); }catch(e){ gOkDraw(/סיסמה/.test(e.message)?'pw':'net'); } }
+async function gPwGo(){
+  const v=document.getElementById('gPw').value.trim(), l=document.getElementById('gLk').value.trim(), box=document.getElementById('gOk'); if(!v) return;
+  if(!l){ try{ GLIST=await GI.list(v); gOkDraw(); }catch(e){ gOkDraw(/סיסמה/.test(e.message)?'pw':'net'); } return; }
+  const code=GI.code(l), n=++GBUSY; if(!code) return gOkDraw('link');
+  document.getElementById('gSum').textContent='בודק מי אישר…';
+  try{ const title=await GI.title(code); if(!title){ if(n===GBUSY) gOkDraw('link'); return; }
+    const x=await GI.read(code,v,await gAll()); if(n!==GBUSY) return; GEV={code,title}; GRES=x; gOkDraw(); }
+  catch(e){ if(n===GBUSY) gOkDraw(/סיסמה/.test(e.message)?'pw':'link'); }
+}
 async function gPick(code){
   const e=(GLIST||[]).find(x=>x.event_code===code), sum=document.getElementById('gSum'); GRES=null; GEV=e?{code,title:e.title}:null;
   if(!e){ sum.textContent=''; return; }

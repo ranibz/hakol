@@ -1,4 +1,4 @@
-/* eshi/emergency/gicha-ishur.js · v1.0.0 · 27.12.2026 · פיתוח: רני בן זאב
+/* eshi/emergency/gicha-ishur.js · v1.1.0 · 27.12.2026 · פיתוח: רני בן זאב
    גיחה לפי אישורי הורים: קורא מי אישר ממערכת האישורים (consent.html ב-galil-students) ומתאים לתלמידים של מערכת הנוכחות.
    ⬛ הסיסמה לא כתובה כאן: מקלידים פעם אחת (סיסמת הרכזים, או סיסמת המעקב של האישור) והיא נשמרת במכשיר בלבד.
    ⬛ נשמר בגיחה רק מי אישר. הערות ההורים, טלפונים וחתימות לא נשמרים ולא מוצגים.
@@ -14,6 +14,9 @@ window.GI=(()=>{
   const pwd=c=>ls('gicha_ishur_pw:'+c)||ls('gicha_ishur_pw');
   return {
     pwd, list:async p=>{const r=await rpc('consent_ev_list',{p_admin:p});ls('gicha_ishur_pw',p);return r},
+    /* קוד האישור מתוך הקישור להורים או קישור המעקב */
+    code:l=>{l=String(l||'').trim();const m=l.match(/[?&]e=([^&#\s]+)/);return m?decodeURIComponent(m[1]):/^[\w-]+$/.test(l)?l:''},
+    title:async c=>{const r=await rpc('consent_ev_get',{p_event:c}),e=Array.isArray(r)?r[0]:r;return e&&e.title||''},
     forget:()=>ls('gicha_ishur_pw',null),
     /* מחזיר {ok:[מזהים], okx:[{n,c}], total} */
     async read(code,p,students){
