@@ -11,6 +11,7 @@ window.YOM=(()=>{
   const TU='https://ohxnrjtdenylcwnszzfq.supabase.co/rest/v1/',TK='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
   const il=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d)),hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'});
   const add=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+  const sat=d=>new Date(d+'T12:00:00Z').getUTCDay()===6,dn=d=>new Intl.DateTimeFormat('he',{weekday:'long',day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
   const trips=async p=>{const r=await fetch(TU+p,{headers:{apikey:TK,Authorization:'Bearer '+TK}});if(!r.ok)throw new Error(await r.text());return r.json()};
   const all=async(f,p)=>{const o=[];for(let i=0;;i+=1000){const r=await f(p+'&limit=1000&offset='+i)||[];o.push(...r);if(r.length<1000)return o}};
   const nc=s=>String(s||'').replace(/['׳]/g,'').replace(/\s+/g,' ').trim().replace(/^(יב|יא|ז|ח|ט|י)\s*(\d+)$/,'$1 $2'),G=['ז','ח','ט','י','יא','יב'],gr=c=>(nc(c).match(/^(יב|יא|ז|ח|ט|י)/)||[''])[0]||'אחר';
@@ -36,7 +37,8 @@ window.YOM=(()=>{
       (old?[]:day).forEach(r=>{const s=S[r.student_id];if(s)s.st=r.status==='present'?'in':r.status==='absent'?'no':'none'});
       late.forEach(l=>{const s=S[l.student_id];if(s&&s.st==='none')s.st='in'});
     }else{
-      const h=await api('event_history?select=details&event_type=eq.daily_attendance&event_date=eq.'+d)||[];let best=null,bp=-1;
+      /* בשבת אין לימודים. שמירה שנרשמה על שבת היא עותק של היום האחרון, ולא מוצגת */
+      const h=sat(d)?[]:await api('event_history?select=details&event_type=eq.daily_attendance&event_date=eq.'+d)||[];let best=null,bp=-1;
       h.forEach(x=>{const z=x.details||{},L=Array.isArray(z.students)?z.students:Object.entries(z.classes||{}).flatMap(([c,v])=>(v.students||[]).map(s=>({class:c,...s}))),p=L.filter(s=>s.status==='present').length;if(p>bp){bp=p;best=L}});
       marked=!!best&&bp>0;const any=new Set((best||[]).filter(s=>s.status==='present').map(s=>nc(s.class)));
       (best||[]).filter(s=>s.class).forEach(s=>S[s.id]={id:String(s.id),n:s.name,c:nc(s.class),st:s.status==='present'?'in':any.has(nc(s.class))?'no':'none',rel:s.released});
@@ -51,8 +53,9 @@ window.YOM=(()=>{
     R.forEach(r=>{const k=r.trip_name||'גיחה',id=String(r.student_id);if(seen.has(k+id))return;seen.add(k+id);const s=S[id],p=String(r.student_name||'').split(' · ');
       (TR[k]=TR[k]||[]).push({n:s?s.n:p[0],c:s?s.c:nc(p[1]),t:hm(r.left_school_at),b:r.returned_at&&il(r.returned_at)===d?hm(r.returned_at):''});if(s){s.st='out';s.why=k}});
     const K={outside:0,uniform:0,discipline:0};log.filter(r=>il(r.seen_at)===d).forEach(r=>(r.kinds&&r.kinds.length?r.kinds:['outside']).forEach(k=>K[k]=(K[k]||0)+1));
+    let prev='';if(!(live?Object.values(S).some(s=>s.st!=='none'):marked)){const q=await soft('ימים קודמים',api('event_history?select=event_date&event_type=eq.daily_attendance&present_count=gte.50&event_date=lt.'+d+'&order=event_date.desc&limit=12'));prev=(q.map(x=>x.event_date).find(x=>!sat(x)))||''}
     const names={};stu.forEach(s=>names[s.id]={n:s.name,c:nc(s.class)});
-    return {d,live,marked:live?Object.values(S).some(s=>s.st!=='none'):marked,L:Object.values(S),TR,K,bad,late:late.map(l=>({...(names[l.student_id]||{n:'תלמיד/ה',c:''}),t:hm(l.arrived_at)})),at:hm(Date.now())};
+    return {d,live,prev,marked:live?Object.values(S).some(s=>s.st!=='none'):marked,L:Object.values(S),TR,K,bad,late:late.map(l=>({...(names[l.student_id]||{n:'תלמיד/ה',c:''}),t:hm(l.arrived_at)})),at:hm(Date.now())};
   }
 
   const cnt=L=>{const o={all:L.length,in:0,rel:0,out:0,no:0,none:0};L.forEach(s=>o[s.st]++);o.came=o.in+o.rel;return o};
@@ -72,7 +75,7 @@ window.YOM=(()=>{
     const tn=Object.keys(x.TR),ln=x.late.length;
     return `<div class="h"><h2>${x.live?'בית הספר היום':'מה היה ביום הזה'}</h2><button type="button" data-re>${x.live?'עודכן '+x.at+' ↻':'רענון ↻'}</button></div>`+
       (x.marked?`<p class="big"><b>${o.came}</b> הגיעו לבית הספר, מתוך ${o.all}</p><div class="bar1" aria-hidden="true">${['in','rel','out','no','none'].map(k=>`<i style="width:${w(o[k])};background:${C[k]}"></i>`).join('')}</div>`
-        :`<p class="big sm">${x.live?'עוד לא סומנה נוכחות היום.':'אין נוכחות שמורה ליום הזה.'}</p>`)+
+        :`<p class="big sm">${sat(x.d)?'שבת, אין לימודים.':x.live?'עוד לא סומנה נוכחות היום.':'אין נוכחות שמורה ליום הזה.'}</p>${x.prev?`<button type="button" class="go" data-go="${x.prev}">ליום האחרון עם נוכחות: ${dn(x.prev)}</button>`:''}`)+
       (x.marked?row('in',C.in,'נוכחים, ולא יצאו',o.in,()=>ppl(of('in'))):'')+
       row('rel',C.rel,'יצאו הביתה (שוחררו)',o.rel,()=>ppl(of('rel'),s=>tm(s)+(s.why?' · '+esc(s.why):'')))+
       row('out',C.out,'בגיחה או בטיול',tn.reduce((a,k)=>a+x.TR[k].length,0),()=>tn.length?tn.map(k=>`<h3>${esc(k)} (${x.TR[k].length})</h3>`+ppl(x.TR[k],s=>' · יצא/ה '+s.t+(s.b?' · חזר/ה '+s.b:''))).join(''):'<p class="z">אין.</p>')+
@@ -88,7 +91,7 @@ window.YOM=(()=>{
   function paint(){const e=el();if(e&&X&&X.d===D)e.innerHTML=html()}
   async function get(d){const n=++SEQ;try{const x=await load(d);if(n!==SEQ||D!==d)return;X=x;paint()}
     catch(e){if(n!==SEQ||D!==d)return;const b=el();if(!b)return;if(X&&X.d===d){const r=b.querySelector('[data-re]');if(r)r.textContent='אין חיבור. נתונים מ-'+X.at+' ↻'}else b.innerHTML='<p class="er">נתוני היום לא נטענו. בדקו חיבור.</p><button type="button" data-re>ניסיון נוסף</button>'}}
-  document.addEventListener('click',e=>{if(!e.target.closest('#yom'))return;if(e.target.closest('[data-re]')){e.target.closest('[data-re]').textContent='מעדכן…';get(D);return}
+  document.addEventListener('click',e=>{if(!e.target.closest('#yom'))return;const go=e.target.closest('[data-go]');if(go){CUR=go.dataset.go;syncBar();safeRefresh();return}if(e.target.closest('[data-re]')){e.target.closest('[data-re]').textContent='מעדכן…';get(D);return}
     const t=e.target.closest('[data-t]');if(t){const k=t.dataset.t;OPEN.has(k)?OPEN.delete(k):OPEN.add(k);paint()}});
   document.addEventListener('keydown',e=>{const t=e.target.closest&&e.target.closest('#yom [data-t]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const k=t.dataset.t;t.click();const z=[...document.querySelectorAll('#yom [data-t]')].find(q=>q.dataset.t===k);if(z)z.focus()}});
   document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.k&&d.closest('#yom'))d.open?OPEN.add(d.dataset.k):OPEN.delete(d.dataset.k)},true);
