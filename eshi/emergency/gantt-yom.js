@@ -13,7 +13,7 @@ window.YOM=(()=>{
   const add=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
   const trips=async p=>{const r=await fetch(TU+p,{headers:{apikey:TK,Authorization:'Bearer '+TK}});if(!r.ok)throw new Error(await r.text());return r.json()};
   const all=async(f,p)=>{const o=[];for(let i=0;;i+=1000){const r=await f(p+'&limit=1000&offset='+i)||[];o.push(...r);if(r.length<1000)return o}};
-  const nc=s=>String(s||'').replace(/['׳]/g,'').replace(/\s+/g,' ').trim(),G=['ז','ח','ט','י','יא','יב'],gr=c=>(nc(c).match(/^(יב|יא|ז|ח|ט|י)/)||[''])[0]||'אחר';
+  const nc=s=>String(s||'').replace(/['׳]/g,'').replace(/\s+/g,' ').trim().replace(/^(יב|יא|ז|ח|ט|י)\s*(\d+)$/,'$1 $2'),G=['ז','ח','ט','י','יא','יב'],gr=c=>(nc(c).match(/^(יב|יא|ז|ח|ט|י)/)||[''])[0]||'אחר';
   const byCls=(a,b)=>G.indexOf(gr(a))-G.indexOf(gr(b))||a.localeCompare(b,'he',{numeric:true});
   const DIV=[['חט״ן',['ז','ח','ט']],['חט״ע',['י','יא','יב']]];
   let D='',X=null,T=0,SEQ=0,OPEN=new Set();
@@ -67,13 +67,13 @@ window.YOM=(()=>{
     const tbl=DIV.map(([t,gs])=>{const dl=x.L.filter(s=>gs.includes(gr(s.c)));if(!dl.length)return '';
       return tr('dv',dl,t)+gs.map(g=>{const gl=dl.filter(s=>gr(s.c)===g);if(!gl.length)return '';const k='g:'+g;
         return tr('gd',gl,(OPEN.has(k)?'▾ ':'◂ ')+'שכבת '+g,k)+(OPEN.has(k)?[...new Set(gl.map(s=>s.c))].sort(byCls).map(c=>{const cl=gl.filter(s=>s.c===c),ck='c:'+c;
-          return tr('cl',cl,(OPEN.has(ck)?'▾ ':'◂ ')+esc(c),ck)+(OPEN.has(ck)?`<tr class="nm"><td colspan="5">${[['no','חסרים'],['none','עוד לא סומנו'],['out','בגיחה או בטיול'],['rel','יצאו הביתה'],['in','בבית הספר']].map(([s,l])=>{const z=cl.filter(p=>p.st===s);return z.length?`<p><b>${l} (${z.length}):</b> ${z.map(p=>esc(p.n)+(p.t?' '+p.t:'')).join(', ')}</p>`:''}).join('')}</td></tr>`:'')}).join(''):'')}).join('')}).join('');
+          return tr('cl',cl,(OPEN.has(ck)?'▾ ':'◂ ')+esc(c),ck)+(OPEN.has(ck)?`<tr class="nm"><td colspan="5">${[['no','חסרים'],['none','עוד לא סומנו'],['out','בגיחה או בטיול'],['rel','יצאו הביתה'],['in','נוכחים']].map(([s,l])=>{const z=cl.filter(p=>p.st===s);return z.length?`<p><b>${l} (${z.length}):</b> ${z.map(p=>esc(p.n)+(p.t?' '+p.t:'')).join(', ')}</p>`:''}).join('')}</td></tr>`:'')}).join(''):'')}).join('')}).join('');
     const un=[...new Set(x.L.map(s=>s.c))].sort(byCls).filter(c=>{const l=x.L.filter(s=>s.c===c&&(s.st!=='out'));return l.length&&l.every(s=>s.st==='none')});
     const tn=Object.keys(x.TR),ln=x.late.length;
-    return `<div class="h"><h2>${x.live?'בית הספר עכשיו':'מה היה ביום הזה'}</h2><button type="button" data-re>${x.live?'עודכן '+x.at+' ↻':'רענון ↻'}</button></div>`+
+    return `<div class="h"><h2>${x.live?'בית הספר היום':'מה היה ביום הזה'}</h2><button type="button" data-re>${x.live?'עודכן '+x.at+' ↻':'רענון ↻'}</button></div>`+
       (x.marked?`<p class="big"><b>${o.came}</b> הגיעו לבית הספר, מתוך ${o.all}</p><div class="bar1" aria-hidden="true">${['in','rel','out','no','none'].map(k=>`<i style="width:${w(o[k])};background:${C[k]}"></i>`).join('')}</div>`
         :`<p class="big sm">${x.live?'עוד לא סומנה נוכחות היום.':'אין נוכחות שמורה ליום הזה.'}</p>`)+
-      (x.marked?row('in',C.in,x.live?'נמצאים בבית הספר':'נכחו עד סוף היום',o.in,()=>ppl(of('in'))):'')+
+      (x.marked?row('in',C.in,'נוכחים, ולא יצאו',o.in,()=>ppl(of('in'))):'')+
       row('rel',C.rel,'יצאו הביתה (שוחררו)',o.rel,()=>ppl(of('rel'),s=>tm(s)+(s.why?' · '+esc(s.why):'')))+
       row('out',C.out,'בגיחה או בטיול',tn.reduce((a,k)=>a+x.TR[k].length,0),()=>tn.length?tn.map(k=>`<h3>${esc(k)} (${x.TR[k].length})</h3>`+ppl(x.TR[k],s=>' · יצא/ה '+s.t+(s.b?' · חזר/ה '+s.b:''))).join(''):'<p class="z">אין.</p>')+
       (x.marked?row('no',C.no,'חסרים',o.no,()=>ppl(of('no')))+row('none',C.none,'עוד לא סומנו',o.none,()=>ppl(of('none'))):'')+
