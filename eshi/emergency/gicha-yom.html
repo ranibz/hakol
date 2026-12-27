@@ -1,7 +1,12 @@
 <!DOCTYPE html>
 <!--
   גיחה מהגנט — הקראת שמות ביום הגיחה · eshi/emergency/gicha-yom.html
-  v1.0.0 | 27.12.2026 | פיתוח: רני בן זאב
+  v1.1.0 | 27.12.2026 | פיתוח: רני בן זאב
+  v1.1.0 | רני: "הקבוצה לא הומוגנית, אני רוצה שתי אפשרויות: סריקה (לאפשר בכל הגיחות גם הקראה וגם סריקה) והקראה לפי מי שיש לו אישור הורים".
+     · 📷 סריקת כרטיס התלמיד (gate_card, כמו באוטובוס הטכניון) בכל גיחה, לצד ההקראה. שתיהן מסמנות אותה רשימה.
+     · גיחה לפי אישורי הורים: ברשימה רק מי שאישר. מי שאין לו אישור — אזהרה אדומה, ומסומן רק אם האחראי/ת בוחר/ת "יוצא/ת בכל זאת".
+       "עדכון האישורים" קורא שוב ממערכת האישורים (gicha-ishur.js); הסיסמה נשמרת במכשיר בלבד.
+     · גיחה בלי רשימה: רק מי שנסרק או נוסף לפי שם.
   רני: "הגיחות צריכות להיות מהירות, פחות חשוב כמה אוטובוסים, רק כמה תלמידים מאיזה שכבה או כיתות יצאו, כדי שזה יעדכן את המערכת מי מחוץ לביס.
         אם מגדירים בגנט גיחה… ביום הגיחה הוא לוחץ בלוח הגנט ויכול להקריא".
   ⬛ נפתח מלוח הגנט ביום הגיחה: gantt.html ← "הקראת שמות" (?e=<מזהה האירוע>). ההגדרה: app_state, key = 'gicha:<מזהה>', value = JSON {classes, name, phone, tag}.
@@ -30,14 +35,20 @@ h1{font-size:1.3rem;margin:0;line-height:1.25}.sm{color:var(--soft);font-size:.9
 .btn{font:inherit;font-weight:800;border:0;border-radius:12px;min-height:50px;padding:0 18px;background:var(--ink);color:#fff;width:100%}.btn.g{background:#fff;color:var(--ink);border:1.5px solid var(--line)}.btn:disabled{opacity:.5}
 .foot{position:fixed;inset-inline:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}.msg{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px}.bad{border-color:#b42318;color:#b42318;font-weight:700}
 input{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;color:var(--ink)}:focus-visible{outline:3px solid #d99a2b;outline-offset:2px}
+.scan{background:var(--go);margin-bottom:10px}#cam{background:#000;border-radius:12px;overflow:hidden;margin-bottom:10px}#reader{width:100%;max-width:420px;margin:auto}
+.lk{font:inherit;font-weight:700;background:none;border:0;color:var(--go);text-decoration:underline;padding:8px 0;min-height:44px;cursor:pointer}.st em{font-style:normal;color:#b42318;font-weight:700;font-size:.9rem}.st small{color:var(--soft)}
+#res{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:12px;color:#fff;background:#334155}#res.ok{background:#15803d}#res.no{background:#b42318}#res.used{background:#9a5b00}
+#res b{font-size:2rem;line-height:1.2}#res strong{font-size:1.7rem}#res span{font-size:1.15rem;max-width:30ch}#res button{font:inherit;font-weight:800;font-size:1.1rem;min-height:54px;padding:0 22px;border-radius:12px;border:2px solid #fff;background:rgba(0,0,0,.22);color:#fff;width:min(320px,100%)}#res .w{background:#fff;color:#17212b}
 details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 </style>
 </head>
 <body>
 <header><div class="in"><a id="gl" href="gantt.html?view=1" class="sm">ללוח הגנט</a><h1 id="t">גיחה</h1><p class="sm" id="s">טוען…</p><div class="cnt" id="c" hidden><b id="n">0</b><span id="nt"></span></div><div class="tabs" id="tabs" role="group" aria-label="כיתות"></div></div></header>
-<main class="in"><div id="note" role="status"></div><div id="list"></div>
-<details id="add" hidden><summary>הוספת תלמיד/ה מכיתה אחרת</summary><input id="q" placeholder="הקלידו שם" autocomplete="off" aria-label="חיפוש תלמיד"><div id="qr"></div></details></main>
+<main class="in"><button class="btn scan" id="scan" hidden>📷 סריקת כרטיסי תלמיד</button><div id="cam" hidden><div id="reader"></div></div><div id="note" role="status"></div><div id="ish"></div><div id="list"></div>
+<details id="add" hidden><summary>הוספת תלמיד/ה לפי שם</summary><input id="q" placeholder="הקלידו שם" autocomplete="off" aria-label="חיפוש תלמיד"><div id="qr"></div></details></main>
 <div class="foot" id="foot" hidden><div class="in"><button class="btn" id="back">חזרנו לבית הספר</button></div></div>
+<div id="res" role="alertdialog" aria-live="assertive" hidden></div>
+<script src="gicha-ishur.js?v=1"></script>
 <script>
 const SURL='https://skfriefqnoxfzmamcokd.supabase.co',SKEY='sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0',TURL='https://ohxnrjtdenylcwnszzfq.supabase.co',TKEY='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),enc=encodeURIComponent;
@@ -55,46 +66,93 @@ async function boot(){
   try{
     const [ev,cf]=await Promise.all([hk('gantt_events?select=id,title,start_date,end_date&id=eq.'+enc(ID)),hk('app_state?select=value&key=eq.'+enc('gicha:'+ID))]);
     EV=ev&&ev[0];try{CFG=JSON.parse(cf[0].value)}catch(e){}
-    if(!ID||!EV||!CFG||!CFG.classes||!CFG.classes.length){$('t').textContent='הגיחה לא נמצאה';$('s').textContent='ייתכן שהאירוע נמחק מלוח הגנט. חזרו ללוח ובדקו.';return}
+    if(!ID||!EV||!CFG||!CFG.classes||!(CFG.classes.length||CFG.mode==='ok'||CFG.mode==='scan')){$('t').textContent='הגיחה לא נמצאה';$('s').textContent='ייתכן שהאירוע נמחק מלוח הגנט. חזרו ללוח ובדקו.';return}
     $('t').textContent=EV.title;$('s').textContent=he(EV.start_date)+(EV.end_date>EV.start_date?' עד '+he(EV.end_date):'')+(CFG.name?' · אחראי/ת: '+CFG.name:'');document.title=EV.title;
-    const list='('+CFG.classes.map(c=>'"'+c.replace(/(["\\])/g,'\\$1')+'"').join(',')+')';
-    STU=[];for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&class=in.'+enc(list)+'&order=id&limit=1000&offset='+o)||[];STU.push(...r);if(r.length<1000)break}
-    STU.sort((a,b)=>CFG.classes.indexOf(a.class)-CFG.classes.indexOf(b.class)||String(a.name).localeCompare(b.name,'he'));TAB=CFG.classes[0];
-    if(live())await load();render();
+    await students();
+    if(live())await load();ishDraw();render();if(OKM()&&today()<=EV.end_date&&GI.pwd(CFG.ev.code))ishGo(GI.pwd(CFG.ev.code),1);
     if(!live())note(today()<EV.start_date?'זו הרשימה לגיחה. ביום הגיחה נכנסים לכאן מלוח הגנט, ואז אפשר לסמן מי יצא.':'הגיחה הזאת כבר הייתה. אי אפשר לסמן בה.');
   }catch(e){$('s').textContent='';note('הדף לא נטען. בדקו חיבור ורעננו. ('+String(e.message).slice(0,80)+')',1)}
 }
+/* הרשימה: לפי כיתות, לפי מי שאישר, או ריקה (רק סריקה) */
+const OKM=()=>CFG.mode==='ok',hasOk=id=>!OKM()||CFG.ok.includes(String(id))||String(id).startsWith('ishur:');
+const inl=L=>'('+L.map(c=>'"'+String(c).replace(/(["\\])/g,'\\$1')+'"').join(',')+')';
+const G=['ז','ח','ט','י','יא','יב'],ck=c=>{const g=(String(c).replace(/['׳’"״`]/g,'').trim().match(/^(יב|יא|ז|ח|ט|י)/)||[])[1];return (g?G.indexOf(g):9)*100+(parseInt(String(c).replace(/\D/g,''))||0)};
+async function students(){let S=[];
+  if(CFG.mode==='scan'){STU=[];TAB='+';return}
+  if(OKM()){for(let o=0;o<CFG.ok.length;o+=80)S.push(...(await hk('students?select=id,name,class&id=in.'+enc(inl(CFG.ok.slice(o,o+80))))||[]));
+    S.push(...CFG.okx.map(x=>({id:'ishur:'+x.n+':'+x.c,name:x.n,class:x.c})));S.sort((a,b)=>ck(a.class)-ck(b.class)||String(a.name).localeCompare(b.name,'he'));STU=S;TAB=TAB||'*';return}
+  for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&class=in.'+enc(inl(CFG.classes))+'&order=id&limit=1000&offset='+o)||[];S.push(...r);if(r.length<1000)break}
+  STU=S.sort((a,b)=>CFG.classes.indexOf(a.class)-CFG.classes.indexOf(b.class)||String(a.name).localeCompare(b.name,'he'));TAB=TAB||CFG.classes[0]}
+/* עדכון מי אישר, ממערכת האישורים. נשמר בגיחה, כדי שכולם יראו */
+async function ishur(p){const A=[];for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&order=id&limit=1000&offset='+o)||[];A.push(...r);if(r.length<1000)break}
+  const x=await GI.read(CFG.ev.code,p,A),cur=await hk('app_state?select=value&key=eq.'+enc('gicha:'+ID));let c=CFG;try{c=JSON.parse(cur[0].value)}catch(e){}
+  if(!c.ev||c.ev.code!==CFG.ev.code)throw new Error('הגדרת הגיחה השתנתה. רעננו את הדף.');
+  c={...c,ok:x.ok,okx:x.okx,total:x.total,okAt:new Date().toISOString()};await hk('app_state',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify({key:'gicha:'+ID,value:JSON.stringify(c)})});CFG=c;await students();if(live())await load()}
+function ishDraw(ask){if(!OKM())return;$('ish').innerHTML=`<p class="sm">ברשימה מי שיש לו אישור הורים: ${STU.length} מתוך ${CFG.total}. עודכן ${he(dayOf(CFG.okAt))} ב-${hm(CFG.okAt)}. <button class="lk" id="iu">עדכון האישורים</button></p>`+(ask?`<div class="msg"><label for="ip">${ask===2?'הסיסמה לא נכונה. ':''}סיסמת הרכזים, או סיסמת המעקב של האישור (פעם אחת במכשיר הזה)</label><input type="password" id="ip" autocomplete="off" style="margin:8px 0"><button class="btn" id="ig">עדכון</button></div>`:'')}
+async function ishGo(p,quiet){const b=$('iu');if(b){b.disabled=true;b.textContent='מעדכן…'}try{await ishur(p);ishDraw();render()}catch(e){const bad=/סיסמה/.test(e.message);ishDraw(bad&&!quiet?2:0);if(!bad&&!quiet)note('האישורים לא עודכנו. '+err(e).replace('הסימון לא נשמר, ',''),1)}}
 async function load(){const n=++SEQ,rows=await tr('trip_attendance_status?source_type=eq.gicha&trip_name=eq.'+enc(CFG.tag)+'&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.asc')||[];if(n!==SEQ)return;
   const old=rows.filter(r=>r.is_active&&dayOf(r.left_school_at)<today());if(old.length)tr('trip_attendance_status?id=in.('+old.map(r=>r.id).join(',')+')',{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})}).catch(()=>{});
   const seen=new Set();ON=rows.filter(r=>dayOf(r.left_school_at)===today()).sort((a,b)=>b.is_active-a.is_active).filter(r=>!seen.has(String(r.student_id))&&seen.add(String(r.student_id)));
   const ids=new Set(STU.map(s=>String(s.id)));EXTRA=ON.filter(r=>r.is_active&&!ids.has(String(r.student_id))).map(r=>{const p=String(r.student_name).split(' · ');return {id:r.student_id,name:p[0],class:p[1]||''}})}
 function render(){const L=live(),a=act();
-  $('c').hidden=false;$('n').textContent=L?a.length:STU.length;const ret=ON.length-a.length;$('nt').textContent=L?`יצאו, מתוך ${STU.length} ברשימה`+(ret&&!a.length?`. ${ret} כבר חזרו`:''):'תלמידים ברשימה';
-  const tabs=[...CFG.classes,...(EXTRA.length?['+']:[])];if(!tabs.includes(TAB))TAB=tabs[0];
-  $('tabs').innerHTML=tabs.map(c=>{const m=c==='+'?EXTRA:STU.filter(s=>s.class===c);return `<button class="${c===TAB?'on':''}" aria-pressed="${c===TAB}" data-t="${esc(c)}">${c==='+'?'נוספו':esc(c)}<small>${L?m.filter(s=>isOut(s.id)).length+' מתוך '+m.length:m.length+' תלמידים'}</small></button>`}).join('');
-  const M=TAB==='+'?EXTRA:STU.filter(s=>s.class===TAB),left=M.filter(s=>!isOut(s.id));
-  $('list').innerHTML=(L&&TAB!=='+'&&left.length?`<button class="btn g" id="all">${left.length===M.length?'כל הכיתה יצאה':'גם כל השאר יצאו ('+left.length+')'}</button>`:'')+
-    M.map(s=>{const o=isOut(s.id),r=ON.find(x=>String(x.student_id)===String(s.id));return `<button class="st${o?' on':''}" aria-pressed="${o}" data-s="${esc(s.id)}" ${L&&!PEND.has(String(s.id))?'':'disabled'}><span>${esc(s.name)}</span><i>${PEND.has(String(s.id))?'שומר…':o?'יצא/ה '+hm(r.left_school_at):r&&r.returned_at?'חזר/ה '+hm(r.returned_at):L?'לא סומן':''}</i></button>`}).join('')||'<div class="msg">אין תלמידים בכיתה הזאת במצבת.</div>';
-  $('add').hidden=!L;$('foot').hidden=!(L&&a.length);const b=$('back');if(!b.dataset.sure)b.textContent=`חזרנו לבית הספר (${a.length})`}
+  $('c').hidden=false;$('n').textContent=L?a.length:STU.length;const ret=ON.length-a.length;$('nt').textContent=L?(CFG.mode==='scan'?'יצאו':`יצאו, מתוך ${STU.length} ${OKM()?'עם אישור הורים':'ברשימה'}`)+(ret&&!a.length?`. ${ret} כבר חזרו`:''):'תלמידים ברשימה';
+  const cl=OKM()?[...new Set(STU.map(s=>s.class))]:CFG.classes,tabs=[...(OKM()?['*']:[]),...(cl.length>1||!OKM()?cl:[]),...(EXTRA.length||CFG.mode==='scan'?['+']:[])],of=c=>c==='+'?EXTRA:c==='*'?STU:STU.filter(s=>s.class===c);if(!tabs.includes(TAB))TAB=tabs[0];
+  $('tabs').innerHTML=tabs.map(c=>{const m=of(c);return `<button class="${c===TAB?'on':''}" aria-pressed="${c===TAB}" data-t="${esc(c)}">${c==='+'?(CFG.mode==='scan'?'יצאו':'נוספו'):c==='*'?'כולם':esc(c)}<small>${L?m.filter(s=>isOut(s.id)).length+' מתוך '+m.length:m.length+' תלמידים'}</small></button>`}).join('');
+  const M=of(TAB),left=M.filter(s=>!isOut(s.id));
+  $('list').innerHTML=(L&&TAB!=='+'&&left.length?`<button class="btn g" id="all">${left.length===M.length?(TAB==='*'?'כולם יצאו':'כל הכיתה יצאה'):'גם כל השאר יצאו ('+left.length+')'}</button>`:'')+
+    M.map(s=>{const o=isOut(s.id),r=ON.find(x=>String(x.student_id)===String(s.id));return `<button class="st${o?' on':''}" aria-pressed="${o}" data-s="${esc(s.id)}" ${L&&!PEND.has(String(s.id))?'':'disabled'}><span>${esc(s.name)}${TAB==='*'||TAB==='+'?` <small>${esc(s.class)}</small>`:''}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${PEND.has(String(s.id))?'שומר…':o?'יצא/ה '+hm(r.left_school_at):r&&r.returned_at?'חזר/ה '+hm(r.returned_at):L?'לא סומן':''}</i></button>`}).join('')||`<div class="msg">${CFG.mode==='scan'?'עוד לא סומן אף אחד. סרקו כרטיס תלמיד, או הוסיפו לפי שם.':OKM()?'עוד אין אישורי הורים לגיחה הזאת.':'אין תלמידים בכיתה הזאת במצבת.'}</div>`;
+  $('add').hidden=!L;$('scan').hidden=!L;$('foot').hidden=!(L&&a.length);const b=$('back');if(!b.dataset.sure)b.textContent=`חזרנו לבית הספר (${a.length})`}
 const row=s=>({source_type:'gicha',gicha_id:null,trip_id:null,student_id:String(s.id),student_name:s.name+(s.class?' · '+s.class:''),trip_name:CFG.tag,coordinator_name:CFG.name||null,coordinator_phone:CFG.phone||null,left_school_at:new Date().toISOString(),is_active:true});
 async function out(L){L=L.filter(s=>!PEND.has(String(s.id)));L.forEach(s=>PEND.add(String(s.id)));render();
-  try{await load();const need=L.filter(s=>!isOut(s.id));if(need.length)await tr('trip_attendance_status',{method:'POST',prefer:'return=minimal',body:JSON.stringify(need.map(row))});await load();note('')}catch(e){note(err(e),1)}L.forEach(s=>PEND.delete(String(s.id)));render()}
+  try{await load();const need=L.filter(s=>!isOut(s.id));if(need.length)await tr('trip_attendance_status',{method:'POST',prefer:'return=minimal',body:JSON.stringify(need.map(row))});await load();note('')}catch(e){note(err(e),1);LERR=e}L.forEach(s=>PEND.delete(String(s.id)));render()}
+let LERR=null;
 /* טעות בסימון: הרשומה נסגרת ושמה מסומן "(בוטל)", ולא נספרת כחזרה */
 async function undo(id){id=String(id);if(PEND.has(id))return;PEND.add(id);render();try{await tr('trip_attendance_status?is_active=eq.true&trip_name=eq.'+enc(CFG.tag)+'&student_id=eq.'+enc(id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,trip_name:CFG.tag+' (בוטל)'})});await load();note('')}catch(e){note(err(e),1)}PEND.delete(id);render()}
 const find=id=>[...STU,...EXTRA,...FOUND].find(s=>String(s.id)===String(id));let FOUND=[];
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]'),s=e.target.closest('[data-s]'),a=e.target.closest('[data-a]');
   if(t){TAB=t.dataset.t;render();return}
   if(s&&live()){const id=s.dataset.s;isOut(id)?undo(id):out([find(id)]);return}
-  if(a){const x=find(a.dataset.a);a.disabled=true;await out([x]);$('q').value='';$('qr').innerHTML='';return}
-  if(e.target.id==='all'){out(STU.filter(x=>x.class===TAB&&!isOut(x.id)));return}
+  if(a){const x=find(a.dataset.a);if(!hasOk(x.id)&&!a.dataset.sure){a.dataset.sure=1;a.querySelector('i').textContent='ללחוץ שוב: יוצא/ת בלי אישור';return}a.disabled=true;await out([x]);$('q').value='';$('qr').innerHTML='';return}
+  if(e.target.id==='all'){out(STU.filter(x=>(TAB==='*'||x.class===TAB)&&!isOut(x.id)));return}
+  if(e.target.id==='iu'){const p=GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);return}
+  if(e.target.id==='ig'){const p=$('ip').value.trim();if(p)ishGo(p);return}
   if(e.target.id==='back'){const b=$('back');if(BUSY)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ללחוץ שוב: כולם חזרו';setTimeout(()=>{delete b.dataset.sure;if(!BUSY)render()},4000);return}
     BUSY=1;b.disabled=true;b.textContent='שומר…';
     try{await load();const L=act();await tr('trip_attendance_status?is_active=eq.true&trip_name=eq.'+enc(CFG.tag),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})});
-      let m='';try{await hk('daily_attendance',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify(L.map(r=>({student_id:r.student_id,status:'present'})))})}catch(x){m=' הסימון "נוכח" במצבת של היום לא נשמר, אז עדכנו את המחנכים.'}
+      let m='';try{await hk('daily_attendance',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify(L.filter(r=>!String(r.student_id).startsWith('ishur:')).map(r=>({student_id:r.student_id,status:'present'})))})}catch(x){m=' הסימון "נוכח" במצבת של היום לא נשמר, אז עדכנו את המחנכים.'}
       await load();note(L.length+' תלמידים חזרו, והם כבר לא מסומנים מחוץ לבית הספר.'+m)}catch(x){note(err(x),1)}
     BUSY=0;delete b.dataset.sure;b.disabled=false;render();scrollTo(0,0)}});
 let QT=0;$('q').addEventListener('input',()=>{clearTimeout(QT);QT=setTimeout(async()=>{const v=$('q').value.trim();if(v.length<2){$('qr').innerHTML='';return}
-  try{FOUND=(await hk('students?select=id,name,class&name=ilike.'+enc('*'+v.replace(/[*%,()]/g,' ')+'*')+'&order=name&limit=12')||[]);$('qr').innerHTML=FOUND.map(s=>`<button class="st" data-a="${esc(s.id)}" ${isOut(s.id)?'disabled':''}><span>${esc(s.name)} · ${esc(s.class)}</span><i>${isOut(s.id)?'כבר יצא/ה':'הוספה'}</i></button>`).join('')||'<div class="msg">לא נמצא.</div>'}catch(e){$('qr').innerHTML='<div class="msg bad">אין חיבור.</div>'}},250)});
+  try{FOUND=(await hk('students?select=id,name,class&name=ilike.'+enc('*'+v.replace(/[*%,()]/g,' ')+'*')+'&order=name&limit=12')||[]);$('qr').innerHTML=FOUND.map(s=>`<button class="st" data-a="${esc(s.id)}" ${isOut(s.id)?'disabled':''}><span>${esc(s.name)} · ${esc(s.class)}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${isOut(s.id)?'כבר יצא/ה':'הוספה'}</i></button>`).join('')||'<div class="msg">לא נמצא.</div>'}catch(e){$('qr').innerHTML='<div class="msg bad">אין חיבור.</div>'}},250)});
+/* ===== סריקת כרטיס תלמיד — אותו QR של student-card.html ===== */
+let CAM=null,SB=0,LT='',LA=0,RT=0;
+const tok=t=>{t=String(t||'').trim();if(t.startsWith('GMCARD:'))return t.slice(7);try{return new URL(t).searchParams.get('scan')}catch(e){return null}};
+function buzz(ok){try{navigator.vibrate&&navigator.vibrate(ok?150:[100,80,100])}catch(e){}try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:220;g.gain.value=.2;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.2:.5));o.onended=()=>a.close()}catch(e){}}
+function show(c,h,ms){clearTimeout(RT);$('res').className=c;$('res').innerHTML=h;$('res').hidden=false;if(ms)RT=setTimeout(hide,ms)}
+function hide(){clearTimeout(RT);$('res').hidden=true;SB=0}
+const who=s=>`<strong>${esc(s.name)}</strong><span>כיתה ${esc(s.class||'')}</span>`;
+let WAIT=null;
+async function mark(s){LERR=null;await out([s]);if(!isOut(s.id)){buzz(false);show('no','<b>הסימון לא נשמר</b>'+who(s)+`<span>${esc(LERR?err(LERR):'נסו שוב.')}</span>`,5000);LT='';return}
+  const inl=!CFG.classes.length||STU.some(x=>String(x.id)===String(s.id));buzz(true);WAIT=s;
+  show('ok','<b>יצא/ה</b>'+who(s)+(inl?'':'<span>לא מהכיתות של הגיחה, ונוסף/ה לרשימה</span>')+`<span>יצאו עד עכשיו: ${act().length}</span><button data-r="undo">ביטול הסימון</button>`,2500)}
+async function onScan(x){const n=Date.now();if(SB||(x===LT&&n-LA<5000))return;SB=1;LT=x;LA=n;const k=tok(x);
+  if(!k){buzz(false);show('no','<b>זה לא כרטיס תלמיד</b>',3500);return}
+  show('','<b>בודק…</b>');
+  try{const c=((await hk('rpc/gate_card',{method:'POST',body:JSON.stringify({p_token:k})}))||[])[0];
+    if(!c){buzz(false);show('no','<b>הכרטיס לא מוכר</b><span>אפשר להוסיף לפי שם, בתחתית הדף.</span>',4500);return}
+    const s={id:c.student_id,name:c.name,class:c.class||''};
+    if(isOut(s.id)){buzz(false);show('used','<b>כבר סומן/ה</b>'+who(s),2500);return}
+    if(!hasOk(s.id)){WAIT=s;buzz(false);show('no','<b>אין אישור הורים</b>'+who(s)+'<span>אם ההורים אישרו עכשיו, לחצו קודם "עדכון האישורים" בדף.</span><button class="w" data-r="no">לא יוצא/ת</button><button data-r="yes">יוצא/ת בכל זאת</button>');return}
+    await mark(s)}catch(e){buzz(false);LT='';show('no','<b>הבדיקה נכשלה</b><span>'+esc(err(e))+'</span>',4500)}}
+$('res').addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(b){const s=WAIT;clearTimeout(RT);if(b.dataset.r==='no')return hide();show('','<b>שומר…</b>');if(b.dataset.r==='yes')return mark(s);await undo(s.id);hide();return}
+  if(!$('res').querySelector('[data-r="yes"]')&&$('res').className)hide()});
+$('scan').onclick=async()=>{const b=$('scan');b.disabled=true;
+  if(CAM){try{await CAM.stop()}catch(e){}CAM=null;$('cam').hidden=true;b.textContent='📷 סריקת כרטיסי תלמיד';b.disabled=false;return}
+  b.textContent='פותח מצלמה…';
+  try{if(!window.Html5Qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=()=>no(new Error('net'));document.head.append(s)});
+    $('cam').hidden=false;const c=new Html5Qrcode('reader');await c.start({facingMode:'environment'},{fps:10,qrbox:{width:230,height:230}},onScan);CAM=c;b.textContent='סגירת הסורק'}
+  catch(e){$('cam').hidden=true;b.textContent='📷 סריקת כרטיסי תלמיד';note(String(e&&e.message)==='net'?'הסורק לא נטען. בדקו אינטרנט ונסו שוב.':'המצלמה לא נפתחה. צריך לאשר גישה למצלמה בדפדפן.',1)}
+  b.disabled=false};
 setInterval(()=>{if(CFG&&EV&&live()&&!PEND.size&&!BUSY&&document.visibilityState==='visible')load().then(render).catch(()=>{})},15000);
 boot();
 </script>
