@@ -1,5 +1,10 @@
 <!DOCTYPE html>
-<!-- eshi/emergency/gantt.html · v1.8.0 · 2026-12-23 · בית חינוך גליל מערבי
+<!-- eshi/emergency/gantt.html · v1.9.0 · 2026-12-27 · בית חינוך גליל מערבי
+
+     v1.9.0 · רני: "אם מגדירים בגנט גיחה, ייווצר קישור לאחראי שביום הגיחה לוחץ ומקריא שמות". באירוע מסמנים "🚶 גיחה",
+     בוחרים שכבות או כיתות ואחראי/ת, ואחרי השמירה מקבלים קישור (gicha-yom.html?e=<מזהה>).
+     ⬛ ההגדרה נשמרת ב-app_state ('gicha:<מזהה>'), ולכן אין שינוי בטבלת הגנט ואין SQL. במצב צפייה (?view=1) הקישור לא מוצג.
+     ⬛ טיול שנתי לא נפתח מכאן — הוא נבנה במערכת הטיולים, כמו קודם (MINOR).
 
      v1.8.0 · ארבע תצוגות בראש הלוח — יומית, שבועית, חודשית, שנתית.
      ככל שהטווח קטן, כל יום מקבל יותר מקום (MINOR).
@@ -194,6 +199,14 @@ body.viewonly .vtag{display:inline-block}
   align-items:center;justify-content:center;z-index:200;padding:16px}
 .ov.on{display:flex}
 .modal{background:#fff;border-radius:15px;padding:20px;max-width:440px;width:100%}
+.modal{max-height:92vh;overflow:auto}
+.modal label.gt{display:flex;align-items:center;gap:9px;font-size:.98rem;color:var(--primary);cursor:pointer;margin:2px 0 10px}
+.modal label.gt input{width:20px;height:20px;margin:0}
+.gbx{border:1.5px solid var(--line);border-radius:11px;padding:12px;margin-bottom:12px;background:#fbfcfd}
+.gr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:7px}
+.gr button{font:inherit;font-size:.88rem;border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;min-height:38px;cursor:pointer;color:var(--primary)}
+.gr button.all{font-weight:800}.gr button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.gsum{font-weight:800;font-size:.95rem;margin:4px 0 10px}
 .modal h3{font-size:1.05rem;font-weight:900;margin-bottom:13px}
 .modal label{display:block;font-size:.72rem;font-weight:800;color:var(--muted);
   margin-bottom:4px;letter-spacing:.5px}
@@ -366,9 +379,21 @@ body.viewonly .dtrk h2 button{display:none}
     <label>הערה (לא חובה)</label>
     <textarea id="fNotes" placeholder="פרטים, אחראי, מיקום…"></textarea>
 
+    <label class="gt"><input type="checkbox" id="gOn" onchange="gDraw()"> 🚶 גיחה: תלמידים יוצאים מבית הספר</label>
+    <div class="gbx" id="gBox" style="display:none">
+      <label>מי יוצא? לוחצים על שכבה שלמה או על כיתות</label>
+      <div id="gCls">טוען כיתות…</div>
+      <div class="gsum" id="gSum" role="status"></div>
+      <div class="two">
+        <div><label>אחראי/ת הגיחה</label><input id="gName" placeholder="שם"></div>
+        <div><label>טלפון (לא חובה)</label><input id="gPhone" type="tel" dir="ltr"></div>
+      </div>
+      <div id="gLink"></div>
+    </div>
+
     <div class="row">
       <button class="del" id="mDel" onclick="removeEvent()" style="display:none">מחיקה</button>
-      <button onclick="closeModal()">ביטול</button>
+      <button id="mNo" onclick="closeModal()">ביטול</button>
       <button class="go" id="mGo" onclick="saveEvent()">שמירה</button>
     </div>
   </div>
@@ -586,6 +611,7 @@ let DATA = {};
 async function loadYear(y){
   if(DATA[y]) return;
   const ev = await api('gantt_events?year_start=eq.'+y+'&order=start_date.asc') || [];
+  try{ await loadGicha(); }catch(e){}   /* הגנט עובד גם בלי זה */
   ev.forEach(e=>{ e._a=fromIso(e.start_date); e._b=fromIso(e.end_date); });
   DATA[y] = {ev:ev, ex:await loadExams(y)};
 }
@@ -773,7 +799,7 @@ function barHtml(s, days, row){
     act=`openExams('${s.date}','${s.tr.k}')`;
   }else if(s.auto){ label=tip=s.title; if(VIEW) act=`setScale('day','${days[s.from]}')`; }
   else{
-    label=s.ev.title;
+    label=(GICHA[s.ev.id]?'🚶 ':'')+s.ev.title;
     tip=label+'\n'+fmtRange(s.ev.start_date,s.ev.end_date)+(s.ev.notes?'\n\n'+s.ev.notes:'');
     /* בצפייה בלבד אין עריכה, ולכן הלחיצה פותחת את היום — שם רואים הכול */
     act = VIEW ? `setScale('day','${days[s.from]}')` : `openEdit('${s.ev.id}')`;
@@ -961,6 +987,76 @@ function drawColors(){
 }
 function pickColor(c){ PICKCOL=c; drawColors(); }
 
+/* ============================================================
+   v1.9.0 · גיחה: מי יוצא, מי אחראי, והקישור להקראת שמות
+   ============================================================ */
+let GICHA={}, GCLS=null, GSEL=new Set();
+const gGrade=c=>(String(c).replace(/['׳’"״`]/g,'').trim().match(/^(יב|יא|ז|ח|ט|י)(?![א-ת])/)||[])[1]||'אחר';
+const gUrl=id=>location.origin+location.pathname.replace(/[^/]*$/,'')+'gicha-yom.html?e='+encodeURIComponent(id);
+async function loadGicha(){
+  const r=await api('app_state?key=like.gicha:*&select=key,value')||[], g={};
+  r.forEach(x=>{ try{ const v=JSON.parse(x.value); if(v&&v.classes) g[x.key.slice(6)]=v; }catch(e){} });
+  GICHA=g;
+}
+async function gClasses(){
+  if(GCLS) return GCLS;
+  const n={};
+  for(let o=0;;o+=1000){ const r=await api('students?select=class&order=id&limit=1000&offset='+o)||[];
+    r.forEach(s=>{ if(s.class) n[s.class]=(n[s.class]||0)+1; }); if(r.length<1000) break; }
+  const G=['ז','ח','ט','י','יא','יב','אחר'];
+  GCLS=Object.keys(n).map(c=>({c,n:n[c],g:gGrade(c)})).sort((a,b)=>G.indexOf(a.g)-G.indexOf(b.g)||a.c.localeCompare(b.c,'he',{numeric:true}));
+  return GCLS;
+}
+function gOpen(cfg){
+  GSEL=new Set(cfg?cfg.classes:[]);
+  document.getElementById('gOn').checked=!!cfg;
+  document.getElementById('gName').value=cfg&&cfg.name||'';
+  document.getElementById('gPhone').value=cfg&&cfg.phone||'';
+  document.getElementById('mNo').textContent='ביטול';
+  gDraw();
+}
+async function gDraw(){
+  const on=document.getElementById('gOn').checked;
+  document.getElementById('gBox').style.display=on?'':'none';
+  if(!on) return;
+  const cur=EDIT;
+  document.getElementById('gLink').innerHTML=cur&&GICHA[cur.id]?gLinkHtml(cur,GICHA[cur.id]):'<div style="font-size:.88rem;color:var(--muted)">אחרי השמירה יופיע כאן הקישור לאחראי/ת.</div>';
+  let L; try{ L=await gClasses(); }catch(e){ document.getElementById('gCls').textContent='רשימת הכיתות לא נטענה. סגרו ונסו שוב.'; return; }
+  const gs=[...new Set(L.map(x=>x.g))];
+  document.getElementById('gCls').innerHTML=gs.map(g=>{ const m=L.filter(x=>x.g===g), all=m.every(x=>GSEL.has(x.c));
+    return `<div class="gr"><button type="button" class="all${all?' on':''}" aria-pressed="${all}" onclick="gTog('g','${esc(g)}')">${g==='אחר'?'אחר':'כל '+esc(g)}</button>`+
+      m.map(x=>`<button type="button" class="${GSEL.has(x.c)?'on':''}" aria-pressed="${GSEL.has(x.c)}" data-c="${esc(x.c)}" onclick="gTog('c',this.dataset.c)">${esc(x.c)}</button>`).join('')+'</div>'; }).join('');
+  const s=L.filter(x=>GSEL.has(x.c));
+  document.getElementById('gSum').textContent=s.length?s.reduce((a,x)=>a+x.n,0)+' תלמידים ברשימה, מ'+(s.length===1?'כיתה אחת':'-'+s.length+' כיתות'):'עוד לא נבחרו כיתות';
+}
+function gTog(k,v){
+  if(k==='c') GSEL.has(v)?GSEL.delete(v):GSEL.add(v);
+  else { const m=GCLS.filter(x=>x.g===v), all=m.every(x=>GSEL.has(x.c)); m.forEach(x=>all?GSEL.delete(x.c):GSEL.add(x.c)); }
+  gDraw();
+}
+function gText(ev,c){
+  return 'שלום'+(c.name?' '+c.name:'')+', זה הקישור להקראת שמות בגיחה "'+ev.title+'", '+fmtRange(ev.start_date,ev.end_date)+
+    '. ביום הגיחה פותחים אותו ומסמנים מי יצא. כשחוזרים לוחצים "חזרנו לבית הספר".\n'+gUrl(ev.id);
+}
+function gLinkHtml(ev,c){
+  let p=String(c.phone||'').replace(/\D/g,''); if(p[0]==='0') p='972'+p.slice(1);
+  return `<label>הקישור לאחראי/ת</label><div class="gr"><button type="button" class="all" onclick="gCopy(this)">העתקת הקישור</button>
+    <button type="button" class="all" onclick="window.open('https://wa.me/${p}?text='+encodeURIComponent(gText(EDIT,GICHA[EDIT.id])),'_blank')">שליחה בוואטסאפ</button>
+    <button type="button" class="all" onclick="window.open(gUrl(EDIT.id),'_blank')">פתיחה</button></div>`;
+}
+async function gCopy(b){ try{ await navigator.clipboard.writeText(gUrl(EDIT.id)); b.textContent='הועתק'; }catch(e){ prompt('העתיקו:',gUrl(EDIT.id)); } }
+async function gSave(ev){
+  const on=document.getElementById('gOn').checked, old=GICHA[ev.id];
+  if(!on&&!old) return null;
+  const t=todayStr(), live=old&&t>=ev.start_date&&t<=ev.end_date;
+  /* שם הגיחה הוא המפתח של מי שכבר סומן, ולכן ביום הגיחה עצמו הוא לא מתחלף גם אם שינו את שם האירוע */
+  const v=on?{classes:(GCLS||[]).map(x=>x.c).filter(c=>GSEL.has(c)), name:document.getElementById('gName').value.trim(),
+    phone:document.getElementById('gPhone').value.trim(), tag:live?old.tag:'📅 '+ev.title}:null;
+  await api('app_state',{method:'POST',prefer:'resolution=merge-duplicates',body:JSON.stringify({key:'gicha:'+ev.id,value:v?JSON.stringify(v):''})});
+  if(v) GICHA[ev.id]=v; else delete GICHA[ev.id];
+  return v;
+}
+
 function openNew(track, day){
   if(VIEW) return;
   EDIT=null;
@@ -976,6 +1072,7 @@ function openNew(track, day){
   drawColors();
   document.getElementById('mErr').classList.remove('on');
   document.getElementById('ov').classList.add('on');
+  gOpen(null);
   document.getElementById('fTitle').focus();
 }
 function openEdit(id){
@@ -990,6 +1087,7 @@ function openEdit(id){
   document.getElementById('fFrom').value=e.start_date;
   document.getElementById('fTo').value=e.end_date;
   PICKCOL=e.color||COLORS[0]; drawColors();
+  gOpen(GICHA[e.id]);
   document.getElementById('mErr').classList.remove('on');
   document.getElementById('ov').classList.add('on');
 }
@@ -1054,6 +1152,8 @@ async function saveEvent(){
   let a=document.getElementById('fFrom').value, b=document.getElementById('fTo').value;
   if(!title) return showErr('חובה לתת שם לאירוע.');
   if(!a||!b)  return showErr('חובה למלא תאריך התחלה וסיום.');
+  const gOn=document.getElementById('gOn').checked;
+  if(gOn&&!GSEL.size) return showErr('זו גיחה, אז צריך לבחור מי יוצא: שכבה או כיתות.');
   if(b<a){ const t=a; a=b; b=t; }   /* תאריכים הפוכים מתוקנים בשקט */
   /* אירוע קיים נשאר בשנה שלו. חדש — בתצוגה מוגדלת לפי התאריך עצמו,
      כי שבוע אחד עלול לגעת בשתי שנות לימודים. */
@@ -1065,8 +1165,15 @@ async function saveEvent(){
   try{
     if(EDIT) await api('gantt_events?id=eq.'+encodeURIComponent(EDIT.id),
       {method:'PATCH', body:JSON.stringify(row)});
-    else     await api('gantt_events', {method:'POST', body:JSON.stringify(row)});
-    closeModal(); DATA={}; await refresh(); toast('✓ נשמר');
+    else     EDIT=(await api('gantt_events', {method:'POST', prefer:'return=representation', body:JSON.stringify(row)}))[0];
+    const evNow=Object.assign({},EDIT,row); EDIT=evNow;
+    const g=await gSave(evNow);
+    DATA={}; await refresh();
+    /* גיחה: החלון נשאר פתוח עם הקישור */
+    if(g){ document.getElementById('mTitle').textContent='הגיחה נשמרה'; document.getElementById('mNo').textContent='סגירה'; document.getElementById('mDel').style.display=''; document.getElementById('mErr').classList.remove('on');
+      await gDraw(); document.getElementById('gLink').scrollIntoView({block:'nearest'}); }
+    else closeModal();
+    toast('✓ נשמר');
   }catch(e){ showErr('שגיאה: '+String(e.message||e).slice(0,120)); }
   btn.disabled=false; btn.textContent='שמירה';
 }
@@ -1075,6 +1182,7 @@ async function removeEvent(){
   if(!confirm('למחוק את "'+EDIT.title+'"?')) return;
   try{
     await api('gantt_events?id=eq.'+encodeURIComponent(EDIT.id), {method:'DELETE'});
+    if(GICHA[EDIT.id]){ document.getElementById('gOn').checked=false; await gSave(EDIT).catch(()=>{}); }
     closeModal(); DATA={}; await refresh(); toast('נמחק');
   }catch(e){ showErr('שגיאה: '+String(e.message||e).slice(0,120)); }
 }
