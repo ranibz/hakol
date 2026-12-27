@@ -3,8 +3,8 @@
   גיחה מהגנט — הקראת שמות ביום הגיחה · eshi/emergency/gicha-yom.html
   v1.0.0 | 27.12.2026 | פיתוח: רני בן זאב
   רני: "הגיחות צריכות להיות מהירות, פחות חשוב כמה אוטובוסים, רק כמה תלמידים מאיזה שכבה או כיתות יצאו, כדי שזה יעדכן את המערכת מי מחוץ לביס.
-        אם מגדירים בגנט גיחה, ייווצר קישור לאחראי שביום הגיחה לוחץ ומקריא שמות".
-  ⬛ נפתח מהקישור שנוצר ב-gantt.html (?e=<מזהה האירוע>). ההגדרה: app_state, key = 'gicha:<מזהה>', value = JSON {classes, name, phone, tag}.
+        אם מגדירים בגנט גיחה… ביום הגיחה הוא לוחץ בלוח הגנט ויכול להקריא".
+  ⬛ נפתח מלוח הגנט ביום הגיחה: gantt.html ← "הקראת שמות" (?e=<מזהה האירוע>). ההגדרה: app_state, key = 'gicha:<מזהה>', value = JSON {classes, name, phone, tag}.
   ⬛ "יצא/ה" = רשומה פעילה ב-trip_attendance_status של מערכת הטיולים (source_type='gicha', trip_name='📅 <שם הגיחה>') — אותו מנגנון של הגיחות
      ושל אוטובוס הטכניון. מופיע מיד במערכת הנוכחות. "חזרנו" סוגר את כולם, ומסמן אותם נוכחים להיום (כמו סיום גיחה רגילה).
   ⬛ לפני יום הגיחה רואים את הרשימה ואי אפשר לסמן. גיחה שלא נסגרה — נסגרת בפתיחה הבאה, ומערכת הנוכחות לא סופרת אותה למחרת (emergency-drill v73.14).
@@ -34,7 +34,7 @@ details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 </style>
 </head>
 <body>
-<header><div class="in"><h1 id="t">גיחה</h1><p class="sm" id="s">טוען…</p><div class="cnt" id="c" hidden><b id="n">0</b><span id="nt"></span></div><div class="tabs" id="tabs" role="group" aria-label="כיתות"></div></div></header>
+<header><div class="in"><a id="gl" href="gantt.html?view=1" class="sm">ללוח הגנט</a><h1 id="t">גיחה</h1><p class="sm" id="s">טוען…</p><div class="cnt" id="c" hidden><b id="n">0</b><span id="nt"></span></div><div class="tabs" id="tabs" role="group" aria-label="כיתות"></div></div></header>
 <main class="in"><div id="note" role="status"></div><div id="list"></div>
 <details id="add" hidden><summary>הוספת תלמיד/ה מכיתה אחרת</summary><input id="q" placeholder="הקלידו שם" autocomplete="off" aria-label="חיפוש תלמיד"><div id="qr"></div></details></main>
 <div class="foot" id="foot" hidden><div class="in"><button class="btn" id="back">חזרנו לבית הספר</button></div></div>
@@ -45,6 +45,7 @@ async function call(base,key,path,o={}){const r=await fetch(base+'/rest/v1/'+pat
 const hk=(p,o)=>call(SURL,SKEY,p,o),tr=(p,o)=>call(TURL,TKEY,p,o);
 const dayOf=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d)),today=()=>dayOf(Date.now()),hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),he=s=>{const [y,m,d]=s.split('-');return new Intl.DateTimeFormat('he',{weekday:'long'}).format(new Date(+y,m-1,+d))+' '+(+d)+'.'+(+m)};
 const ID=new URLSearchParams(location.search).get('e')||'';
+if(new URLSearchParams(location.search).get('view')!=='1')$('gl').href='gantt.html';
 let EV=null,CFG=null,STU=[],ON=[],EXTRA=[],TAB='',BUSY=0,SEQ=0;const PEND=new Set();
 const live=()=>EV&&today()>=EV.start_date&&today()<=EV.end_date;
 const act=()=>ON.filter(r=>r.is_active),isOut=id=>ON.some(r=>r.is_active&&String(r.student_id)===String(id));
@@ -54,13 +55,13 @@ async function boot(){
   try{
     const [ev,cf]=await Promise.all([hk('gantt_events?select=id,title,start_date,end_date&id=eq.'+enc(ID)),hk('app_state?select=value&key=eq.'+enc('gicha:'+ID))]);
     EV=ev&&ev[0];try{CFG=JSON.parse(cf[0].value)}catch(e){}
-    if(!ID||!EV||!CFG||!CFG.classes||!CFG.classes.length){$('t').textContent='הגיחה לא נמצאה';$('s').textContent='ייתכן שהאירוע נמחק מהגנט, או שהקישור לא שלם. בקשו קישור חדש.';return}
+    if(!ID||!EV||!CFG||!CFG.classes||!CFG.classes.length){$('t').textContent='הגיחה לא נמצאה';$('s').textContent='ייתכן שהאירוע נמחק מלוח הגנט. חזרו ללוח ובדקו.';return}
     $('t').textContent=EV.title;$('s').textContent=he(EV.start_date)+(EV.end_date>EV.start_date?' עד '+he(EV.end_date):'')+(CFG.name?' · אחראי/ת: '+CFG.name:'');document.title=EV.title;
     const list='('+CFG.classes.map(c=>'"'+c.replace(/(["\\])/g,'\\$1')+'"').join(',')+')';
     STU=[];for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&class=in.'+enc(list)+'&order=id&limit=1000&offset='+o)||[];STU.push(...r);if(r.length<1000)break}
     STU.sort((a,b)=>CFG.classes.indexOf(a.class)-CFG.classes.indexOf(b.class)||String(a.name).localeCompare(b.name,'he'));TAB=CFG.classes[0];
     if(live())await load();render();
-    if(!live())note(today()<EV.start_date?'זו הרשימה לגיחה. ביום הגיחה פותחים את אותו קישור, ואז אפשר לסמן מי יצא.':'הגיחה הזאת כבר הייתה. אי אפשר לסמן בה.');
+    if(!live())note(today()<EV.start_date?'זו הרשימה לגיחה. ביום הגיחה נכנסים לכאן מלוח הגנט, ואז אפשר לסמן מי יצא.':'הגיחה הזאת כבר הייתה. אי אפשר לסמן בה.');
   }catch(e){$('s').textContent='';note('הדף לא נטען. בדקו חיבור ורעננו. ('+String(e.message).slice(0,80)+')',1)}
 }
 async function load(){const n=++SEQ,rows=await tr('trip_attendance_status?source_type=eq.gicha&trip_name=eq.'+enc(CFG.tag)+'&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.asc')||[];if(n!==SEQ)return;
