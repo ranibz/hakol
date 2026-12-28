@@ -1,4 +1,4 @@
-/* eshi/emergency/gantt-yom.js · v1.1.0 · 27.12.2026 · פיתוח: רני בן זאב
+/* eshi/emergency/gantt-yom.js · v1.2.0 · 28.12.2026 · פיתוח: רני בן זאב
    רני: "כשהלוח במצב מנהל, וביומי, שיהיו בצד כל הנתונים של אותו יום: כמה הגיעו לבית הספר, לפי שכבות, כיתות, חטיבות,
         מי יצא מבית הספר, מי איחר, מי בגיחה ועוד".
    ⬛ קריאה בלבד. מוצג רק בלוח לעריכה (לא ב-?view=1), בתצוגה היומית.
@@ -9,6 +9,8 @@
    ⬛ v1.1.0 · "דורש תשומת לב" (רק היום): חסרים 3 ימי לימוד ברצף ומעלה, גיחות היום (מה מתוכנן, מה יצא, מה חזר), וכיתות בלי נוכחות עם
       וואטסאפ למחנך (class_teachers, אותה הודעה ואותו סימון "נשלח" של מסך הסיכום).
       ברצף לא נספרים, וגם לא שוברים אותו: יום שהכיתה לא מולאה בו, יום שהתלמיד היה בו בגיחה או בטיול, שבת, ושישי בלי אף כניסה בשער.
+   ⬛ v1.2.0 · רני: "אם תלחץ על השם תראה את הפירוט". ב"חסרים ברצף", לחיצה על שם פותחת את הימים אחד אחד: באילו תאריכים חסר/ה,
+      מתי היה/תה לאחרונה, ואילו ימים לא נספרו ולמה (הכיתה לא מולאה, גיחה או טיול). החישוב עצמו לא השתנה (MINOR).
    ⬛ דיווחי "תלמידים בחוץ" (לא בשיעור, תלבושת, משמעת) — מספרים בלבד, בלי שמות. */
 window.YOM=(()=>{
   const TU='https://ohxnrjtdenylcwnszzfq.supabase.co/rest/v1/',TK='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
@@ -22,19 +24,19 @@ window.YOM=(()=>{
   const DIV=[['חט״ן',['ז','ח','ט']],['חט״ע',['י','יא','יב']]];
   let D='',X=null,T=0,SEQ=0,OPEN=new Set();
 
-  /* ימי הלימוד האחרונים: Map של תלמיד ← 'in' / 'no' / 'x' (לא נספר) */
+  /* ימי הלימוד האחרונים: Map של תלמיד ← 'in' / 'no' / 'x' (הכיתה לא מולאה) / 't' (גיחה או טיול). x ו-t לא נספרים */
   let HC=null;
   const recs=z=>{z=z||{};return Array.isArray(z.students)?z.students:Object.entries(z.classes||{}).flatMap(([c,v])=>(v.students||[]).map(s=>({class:c,...s})))};
   async function hist(d){
     if(HC&&HC.d===d)return HC.L;
     const from=add(d,-21),[h,late,out]=await Promise.all([api('event_history?select=event_date,details&event_type=eq.daily_attendance&present_count=gte.50&event_date=gte.'+from+'&event_date=lt.'+d+'&order=event_date.desc'),
-      all(api,'late_arrivals?select=arrival_date&arrival_date=gte.'+from+'&arrival_date=lt.'+d+'&order=arrival_date'),
+      all(api,'late_arrivals?select=student_id,arrival_date,arrived_at&arrival_date=gte.'+from+'&arrival_date=lt.'+d+'&order=arrival_date'),
       all(trips,'trip_attendance_status?left_school_at=gte.'+add(from,-6)+'T00:00:00Z&select=student_id,trip_name,left_school_at,returned_at&order=id')]);
-    const gate=new Set(late.map(l=>l.arrival_date)),B={};
+    const gate=new Set(late.map(l=>l.arrival_date)),GT={},B={};late.forEach(l=>GT[l.arrival_date+'|'+l.student_id]=hm(l.arrived_at));
     (h||[]).forEach(x=>{const k=x.event_date,w=new Date(k+'T12:00:00Z').getUTCDay();if(w===6||(w===5&&!gate.has(k)))return;const L=recs(x.details),p=L.filter(s=>s.status==='present').length;if(!B[k]||p>B[k].p)B[k]={p,L}});
     const away=out.filter(r=>r.left_school_at&&!/\(בוטל\)$/.test(r.trip_name||'')).map(r=>{const a=il(r.left_school_at);return [String(r.student_id),a,r.returned_at?il(r.returned_at):a]});
     const L=Object.keys(B).sort().reverse().map(k=>{const ok=new Set(B[k].L.filter(s=>s.status==='present').map(s=>nc(s.class))),A=new Set(away.filter(a=>a[1]<=k&&a[2]>=k).map(a=>a[0])),m=new Map();
-      B[k].L.forEach(s=>m.set(String(s.id),s.status==='present'||s.released?'in':!ok.has(nc(s.class))||A.has(String(s.id))?'x':'no'));return {k,m}});
+      B[k].L.forEach(s=>m.set(String(s.id),s.status==='present'||s.released?'in':A.has(String(s.id))?'t':!ok.has(nc(s.class))?'x':'no'));return {k,m,g:id=>GT[k+'|'+id]||''}});
     HC={d,L};return L;
   }
   const dm=d=>+d.slice(8)+'.'+ +d.slice(5,7);
@@ -43,8 +45,8 @@ window.YOM=(()=>{
     const [H,tc,rows]=await Promise.all([soft('ימים קודמים',hist(d)),soft('טלפונים של מחנכים',api('class_teachers?select=class_name,teacher_name,phone')),
       gs.length?soft('גיחות היום',all(trips,'trip_attendance_status?source_type=eq.gicha&trip_name=in.('+encodeURIComponent(gs.map(e=>'"'+GICHA[e.id].tag.replace(/(["\\])/g,'\\$1')+'"').join(','))+')&left_school_at=gte.'+add(d,-1)+'T20:00:00Z&select=student_id,trip_name,left_school_at,is_active,returned_at&order=id')):[]]);
     const run=[];Object.values(S).forEach(s=>{if(s.st!=='no'&&s.st!=='none')return;let n=s.st==='no'?1:0,since=n?d:'',full=true;
-      for(const h of H){const v=h.m.get(s.id);if(!v||v==='x')continue;if(v==='in'){full=false;break}n++;since=h.k}
-      if(n>=3)run.push({n:s.n,c:s.c,k:n,since,full,un:s.st==='none'})});
+      for(const h of H){const v=h.m.get(s.id);if(!v||v==='x'||v==='t')continue;if(v==='in'){full=false;break}n++;since=h.k}
+      if(n>=3)run.push({days:[{k:d,v:s.st==='no'?'no':'un',g:''},...H.filter(h=>h.m.has(s.id)).map(h=>({k:h.k,v:h.m.get(s.id),g:h.g(s.id)}))],id:s.id,n:s.n,c:s.c,k:n,since,full,un:s.st==='none'})});
     run.sort((a,b)=>b.k-a.k||byCls(a.c,b.c)||a.n.localeCompare(b.n,'he'));
     const G2=gs.map(e=>{const c=GICHA[e.id],R=rows.filter(r=>r.trip_name===c.tag&&il(r.left_school_at)===d),o=new Set(R.filter(r=>r.is_active).map(r=>r.student_id)),b=new Set(R.filter(r=>!r.is_active&&r.returned_at&&!o.has(r.student_id)).map(r=>r.student_id));return {id:e.id,t:e.title,name:c.name,phone:c.phone,o:o.size,b:b.size,plan:c.mode==='ok'?c.ok.length+c.okx.length:0}});
     const maybe=evs.filter(e=>!GICHA[e.id]&&(e.track==='junior'||e.track==='senior')&&/טיול|סיור|של["״']{1,2}ח/.test(e.title)&&!/טיול שנתי/.test(e.title)).map(e=>({id:e.id,t:e.title}));
@@ -56,11 +58,13 @@ window.YOM=(()=>{
   function attnHtml(x,un){
     const a=x.A;if(!a)return '';const S2=sent(),link=location.origin+location.pathname.replace(/[^/]*$/,'')+'emergency-drill.html?page=attendance&role=teacher&class=';
     const nv=s=>s.full&&s.k>=8;
+    const DV={no:'חסר/ה',in:'נכח/ה',x:'הכיתה לא מולאה, לא נספר',t:'בגיחה או בטיול, לא נספר',un:'עוד לא סומן/ה'};
+    const det=s=>`<p class="z">${s.k} ימי לימוד ברצף, מ-${dn(s.since)}. שבת ושישי בלי כניסות בשער לא נספרים.</p><ol class="dl">${s.days.map(y=>`<li class="${y.v}"><span>${dn(y.k)}</span><b>${DV[y.v]}${y.g?' · נסרק/ה בשער '+y.g:''}</b></li>`).join('')}</ol>`;
     const wa=c=>{const m=a.T2[c]||{},p=phone(m.phone);return `<li><span>${esc(c)}${m.teacher_name?' <small>'+esc(m.teacher_name)+'</small>':''}</span>${p?`<a class="wa" target="_blank" rel="noopener" data-wa="${esc(c)}" href="https://wa.me/${p}?text=${encodeURIComponent((m.teacher_name?'בוקר טוב '+m.teacher_name+' 👋':'בוקר טוב 👋')+'\nנוכחות כיתה '+c+' עדיין לא מולאה היום.\nלמילוי, הכיתה נפתחת ישר מהקישור:\n'+link+encodeURIComponent(c)+'\nתודה!')}">${S2[c]?'נשלח '+esc(S2[c]):'תזכורת בוואטסאפ'}</a>`:'<small>אין טלפון מחנך</small>'}</li>`};
     const gx=g=>`<li><span>${esc(g.t)}${g.name?' <small>'+esc(g.name)+'</small>':''}</span><b class="${g.o||g.b?'':'w'}">${g.o?g.o+(g.plan?' מתוך '+g.plan:'')+' בחוץ'+(g.b?', '+g.b+' חזרו':''):g.b?'חזרו ('+g.b+')':'עוד לא סומן אף אחד'}</b></li>`;
     const gn=a.G2.filter(g=>!g.o&&!g.b).length+a.maybe.length,un2=x.marked?un:[];
     return `<section class="at"><h3>דורש תשומת לב</h3>`+
-      acc('a:run',`<span>חסרים 3 ימים ברצף או יותר</span><b>${a.run.filter(s=>!nv(s)).length}</b>`,()=>a.run.length?[['היום הוא היום השלישי',a.run.filter(s=>!nv(s)&&s.k===3&&!s.un)],['4 ימים ומעלה, או שהיום עוד לא סומנו',a.run.filter(s=>!nv(s)&&(s.k!==3||s.un))],['לא הגיעו אף פעם בשבועיים וחצי האחרונים (לא נספרים למעלה). אם עזבו, כדאי לעדכן במסך הניהול',a.run.filter(nv)]].filter(z=>z[1].length).map(([h,L])=>`<h4>${h} (${L.length})</h4><ul>${L.map(s=>`<li><span>${esc(s.n)} <small>${esc(s.c)}</small></span><small>${s.full?'לפחות ':''}${s.k} ימים, מ-${dm(s.since)}${s.un?' · היום עוד לא סומן/ה':''}</small></li>`).join('')}</ul>`).join(''):'<p class="z">אין.</p>')+
+      acc('a:run',`<span>חסרים 3 ימים ברצף או יותר</span><b>${a.run.filter(s=>!nv(s)).length}</b>`,()=>a.run.length?[['היום הוא היום השלישי',a.run.filter(s=>!nv(s)&&s.k===3&&!s.un)],['4 ימים ומעלה, או שהיום עוד לא סומנו',a.run.filter(s=>!nv(s)&&(s.k!==3||s.un))],['לא הגיעו אף פעם בשבועיים וחצי האחרונים (לא נספרים למעלה). אם עזבו, כדאי לעדכן במסך הניהול',a.run.filter(nv)]].filter(z=>z[1].length).map(([h,L])=>`<h4>${h} (${L.length})</h4><ul>${L.map(s=>`<li class="pr">${acc('p:'+s.id,`<span>${esc(s.n)} <small>${esc(s.c)}</small></span><small>${s.full?'לפחות ':''}${s.k} ימים, מ-${dm(s.since)}${s.un?' · היום עוד לא סומן/ה':''}</small>`,()=>det(s))}</li>`).join('')}</ul>`).join(''):'<p class="z">אין.</p>')+
       acc('a:gi',`<span>גיחות היום</span><b>${a.G2.length||a.maybe.length?(gn?gn+' לבדיקה':a.G2.length+' ✓'):'אין'}</b>`,()=>(a.G2.length?'<ul>'+a.G2.map(gx).join('')+'</ul>':'')+(a.maybe.length?`<p class="z">בלוח, ולא מסומנים כגיחה. אם יוצאים מבית הספר, כדאי לסמן, כי אחרת היוצאים נספרים כחסרים:</p><ul>${a.maybe.map(m=>`<li><span>${esc(m.t)}</span><button type="button" class="wa" data-ed="${esc(m.id)}">סימון כגיחה</button></li>`).join('')}</ul>`:'')||'<p class="z">אין גיחות היום.</p>')+
       acc('a:un',`<span>כיתות בלי נוכחות</span><b>${x.marked?un2.length:'כולן'}</b>`,()=>!x.marked?'<p class="z">עוד לא סומנה נוכחות היום.</p>':un2.length?'<ul>'+un2.map(wa).join('')+'</ul>':'<p class="z">כל הכיתות התחילו למלא.</p>')+'</section>';
   }
