@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <!--
   גיחה מהגנט — הקראת שמות ביום הגיחה · eshi/emergency/gicha-yom.html
-  v1.2.0 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.2.1 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.2.1 | רני: "למה גולדמן גבריאל לא נוסף לרשימה?". בחיפוש שם בלי אישור: כפתור "למה אין אישור? בדיקה" שמראה איך התלמיד/ה
+     רשום/ה באישור שמחובר לגיחה, ואם ההורה מילא אישור אחר.
   v1.2.0 | רני: "אני רוצה שאם יש אישור זה יעדכן אוטומטי את רשימת היוצאים". בגיחה לפי אישורים הרשימה מתעדכנת לבד כל דקה:
      · מכשיר שהוקלדה בו הסיסמה (פעם אחת) קורא את האישורים ממערכת האישורים ושומר בגיחה; שאר המכשירים מקבלים את הרשימה מהגיחה.
      · שם שנוסף מוצג בהודעה. האישור מוסיף לרשימה בלבד; "יצא/ה" מסמנים ביד או בסריקה. מכשיר בלי סיסמה מציג איך מפעילים.
@@ -59,7 +61,7 @@ details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 <details id="add" hidden><summary>הוספת תלמיד/ה לפי שם</summary><input id="q" placeholder="הקלידו שם" autocomplete="off" aria-label="חיפוש תלמיד"><div id="qr"></div></details></main>
 <div class="foot" id="foot" hidden><div class="in"><button class="btn" id="back">חזרנו לבית הספר</button></div></div>
 <div id="res" role="alertdialog" aria-live="assertive" hidden></div>
-<script src="gicha-ishur.js?v=2"></script>
+<script src="gicha-ishur.js?v=3"></script>
 <script>
 const SURL='https://skfriefqnoxfzmamcokd.supabase.co',SKEY='sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0',TURL='https://ohxnrjtdenylcwnszzfq.supabase.co',TKEY='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),enc=encodeURIComponent;
@@ -109,6 +111,16 @@ async function ishur(p,auto){const A=[];for(let o=0;;o+=1000){const r=await hk('
 function ishDraw(ask){if(!OKM())return;$('ish').innerHTML=`<p class="sm">ברשימה מי שיש לו אישור הורים: ${STU.length} מתוך ${CFG.total}. עודכן ${he(dayOf(CFG.okAt))} ב-${hm(CFG.okAt)}. <button class="lk" id="iu">עדכון האישורים</button>${DEMO||today()>EV.end_date?'':GI.pwd(CFG.ev.code)&&!BADP?'<br>הרשימה מתעדכנת לבד כשהורה מאשר.':'<br>כדי שהרשימה תתעדכן לבד, לחצו על "עדכון האישורים" והקלידו את הסיסמה פעם אחת.'}</p>`+(ask?`<div class="msg"><label for="ip">${ask===2?'הסיסמה לא נכונה. ':''}סיסמת הרכזים, או סיסמת המעקב של האישור (פעם אחת במכשיר הזה)</label><input type="password" id="ip" autocomplete="off" style="margin:8px 0"><button class="btn" id="ig">עדכון</button></div>`:'')}
 async function ishGo(p,quiet){const b=$('iu');if(b){b.disabled=true;b.textContent='מעדכן…'}try{await ishur(p);BADP=0;ishDraw();render()}catch(e){const bad=/סיסמה/.test(e.message);ishDraw(bad&&!quiet?2:0);if(!bad&&!quiet)note('האישורים לא עודכנו. '+err(e).replace('הסימון לא נשמר, ',''),1)}}
 /* עדכון אוטומטי, כל דקה. לא נוגעים במסך בזמן שמקלידים סיסמה או שומרים סימון */
+async function why(b){const p=BADP?'':GI.pwd(CFG.ev.code),L=FOUND.filter(s=>!hasOk(s.id)).slice(0,3),W=$('wr'),T='"'+esc(CFG.ev.title)+'"';
+  if(!p){W.innerHTML='כדי לבדוק צריך להקליד קודם את הסיסמה: "עדכון האישורים", בראש הדף.';return}
+  b.disabled=true;W.textContent='בודק…';
+  try{const out=[];for(const s of L){const r=await GI.who(CFG.ev.code,p,s.name),f=r.here.filter(x=>x.full),A=f.filter(x=>x.s==='ok');let m='';const nm=x=>esc(x.n)+' ('+esc(x.c)+')';
+      if(A.length)m='אישר/ה באישור הזה, בתור '+A.map(nm).join(', ')+'. חפשו את השם הזה ברשימה. אם הוא לא שם, לחצו "עדכון האישורים עכשיו".';
+      else if(f.some(x=>x.s==='no'))m='ההורה סימן "לא מאשר/ת" באישור הזה.';
+      else if(f.length)m='באישור '+T+' הוא/היא עדיין חסר/ה: '+f.map(nm).join(', ')+'.';
+      else m='השם לא מופיע באישור '+T+'.'+(r.here.length?' שמות דומים שם: '+r.here.map(x=>nm(x)+(x.s==='ok'?' אישר/ה':x.s==='no'?' לא מאשר/ת':' חסר/ה')).join(', ')+'.':'');
+      if(!A.length)m+=r.other.length?' <b>נמצאה תשובה של ההורה באישור אחר:</b> '+r.other.map(x=>'"'+esc(x.t)+'"'+(x.s==='no'?' (לא מאשר/ת)':'')+(x.at?', '+he(dayOf(x.at)):'')).join('; ')+'.':r.all?' גם באישורים אחרים לא נמצאה תשובה.':' אישורים אחרים לא נבדקו, כי לזה צריך את סיסמת הרכזים.';
+      out.push('<p style="margin:8px 0"><b>'+esc(s.name)+':</b> '+m+'</p>')}W.innerHTML=out.join('')}catch(e){W.textContent='הבדיקה נכשלה. '+err(e).replace('הסימון לא נשמר, ','')}b.disabled=false}
 let AUTO=0,BADP=0;
 async function auto(){if(!OKM()||AUTO||DEMO||BUSY||PEND.size||$('ip')||today()>EV.end_date)return;AUTO=1;
   const was=new Set(STU.map(s=>String(s.id))),at=CFG.okAt,p=GI.pwd(CFG.ev.code);
@@ -148,6 +160,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]')
   if(s&&live()){const id=s.dataset.s;isOut(id)?undo(id):out([find(id)]);return}
   if(a){const x=find(a.dataset.a);if(!hasOk(x.id)&&!a.dataset.sure){a.dataset.sure=1;a.querySelector('i').textContent='ללחוץ שוב: יוצא/ת בלי אישור';return}a.disabled=true;await out([x]);$('q').value='';$('qr').innerHTML='';return}
   if(e.target.id==='all'){out(STU.filter(x=>(TAB==='*'||x.class===TAB)&&!isOut(x.id)));return}
+  if(e.target.id==='why'){why(e.target);return}
   if(e.target.id==='iu2'){$('qr').innerHTML='';$('q').value='';const p=BADP?'':GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);$('ish').scrollIntoView({block:'center'});const i=$('ip');if(i)i.focus();return}
   if(e.target.id==='iu'){const p=BADP?'':GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);return}
   if(e.target.id==='ig'){const p=$('ip').value.trim();if(p)ishGo(p);return}
@@ -159,7 +172,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]')
     BUSY=0;delete b.dataset.sure;b.disabled=false;render();scrollTo(0,0)}});
 let QT=0;$('q').addEventListener('input',()=>{clearTimeout(QT);QT=setTimeout(async()=>{const v=$('q').value.trim();if(v.length<2){$('qr').innerHTML='';return}
   try{FOUND=(await hk('students?select=id,name,class&name=ilike.'+enc('*'+v.replace(/[*%,()]/g,' ')+'*')+'&order=name&limit=12')||[]);$('qr').innerHTML=FOUND.map(s=>`<button class="st" data-a="${esc(s.id)}" ${isOut(s.id)?'disabled':''}><span>${esc(s.name)} · ${esc(s.class)}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${isOut(s.id)?'כבר יצא/ה':'הוספה'}</i></button>`).join('')||'<div class="msg">לא נמצא.</div>';
-    if(OKM()&&FOUND.some(s=>!hasOk(s.id)))$('qr').innerHTML+=`<div class="msg">רשימת האישורים היא מ${he(dayOf(CFG.okAt))} ב-${hm(CFG.okAt)}. ההורים מילאו אחר כך? <button class="lk" id="iu2">עדכון האישורים עכשיו</button></div>`}catch(e){$('qr').innerHTML='<div class="msg bad">אין חיבור.</div>'}},250)});
+    if(OKM()&&FOUND.some(s=>!hasOk(s.id)))$('qr').innerHTML+=`<div class="msg">רשימת האישורים היא מ${he(dayOf(CFG.okAt))} ב-${hm(CFG.okAt)}. ההורים מילאו אחר כך? <button class="lk" id="iu2">עדכון האישורים עכשיו</button><br><button class="lk" id="why">למה אין אישור? בדיקה</button><div id="wr" role="status"></div></div>`}catch(e){$('qr').innerHTML='<div class="msg bad">אין חיבור.</div>'}},250)});
 /* ===== סריקת כרטיס תלמיד — אותו QR של student-card.html ===== */
 let CAM=null,SB=0,LT='',LA=0,RT=0;
 const tok=t=>{t=String(t||'').trim();if(t.startsWith('GMCARD:'))return t.slice(7);try{return new URL(t).searchParams.get('scan')}catch(e){return null}};

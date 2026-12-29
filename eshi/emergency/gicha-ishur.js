@@ -1,4 +1,5 @@
-/* eshi/emergency/gicha-ishur.js · v1.1.0 · 27.12.2026 · פיתוח: רני בן זאב
+/* eshi/emergency/gicha-ishur.js · v1.2.0 · 29.12.2026 · פיתוח: רני בן זאב
+   v1.2.0 · who(): איך תלמיד אחד רשום באישור של הגיחה ובאישורים אחרים (אישר / חסר / לא מאשר). רק המצב, בלי פרטי הורה.
    גיחה לפי אישורי הורים: קורא מי אישר ממערכת האישורים (consent.html ב-galil-students) ומתאים לתלמידים של מערכת הנוכחות.
    ⬛ הסיסמה לא כתובה כאן: מקלידים פעם אחת (סיסמת הרכזים, או סיסמת המעקב של האישור) והיא נשמרת במכשיר בלבד.
    ⬛ נשמר בגיחה רק מי אישר. הערות ההורים, טלפונים וחתימות לא נשמרים ולא מוצגים.
@@ -18,6 +19,13 @@ window.GI=(()=>{
     code:l=>{l=String(l||'').trim();const m=l.match(/[?&]e=([^&#\s]+)/);return m?decodeURIComponent(m[1]):/^[\w-]+$/.test(l)?l:''},
     title:async c=>{const r=await rpc('consent_ev_get',{p_event:c}),e=Array.isArray(r)?r[0]:r;return e&&e.title||''},
     forget:()=>ls('gicha_ishur_pw',null),
+    async who(code,p,name){
+      const w=words(name),st=async c=>{const R=(await rpc('consent_ev_status',{p_event:c,p_password:p})).map(r=>({n:r.student_name,c:r.class_name,at:r.submitted_at,s:!r.submission_id?'miss':String(r.notes||'').indexOf(NO)===0?'no':'ok',m:words(r.student_name).filter(x=>w.includes(x)).length}));
+        const two=R.filter(r=>r.m>=2);return (two.length?two:R.filter(r=>r.m)).slice(0,6).map(r=>({...r,full:two.length>0}))};
+      const here=await st(code);let other=[],all=true;
+      try{const L=(await rpc('consent_ev_list',{p_admin:p})).filter(e=>e.event_code!==code).slice(0,25);
+        other=(await Promise.all(L.map(async e=>(await st(e.event_code).catch(()=>{all=false;return []})).filter(r=>r.full&&r.s!=='miss').map(r=>({...r,t:e.title}))))).flat().sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))}catch(e){all=false}
+      return {here,other:other.slice(0,5),all}},
     /* מחזיר {ok:[מזהים], okx:[{n,c}], total} */
     async read(code,p,students){
       const rows=await rpc('consent_ev_status',{p_event:code,p_password:p});if(p!==ls('gicha_ishur_pw'))ls('gicha_ishur_pw:'+code,p);
