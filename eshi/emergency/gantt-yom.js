@@ -1,4 +1,4 @@
-/* eshi/emergency/gantt-yom.js · v1.2.0 · 28.12.2026 · פיתוח: רני בן זאב
+/* eshi/emergency/gantt-yom.js · v1.2.1 · 29.12.2026 · פיתוח: רני בן זאב
    רני: "כשהלוח במצב מנהל, וביומי, שיהיו בצד כל הנתונים של אותו יום: כמה הגיעו לבית הספר, לפי שכבות, כיתות, חטיבות,
         מי יצא מבית הספר, מי איחר, מי בגיחה ועוד".
    ⬛ קריאה בלבד. מוצג רק בלוח לעריכה (לא ב-?view=1), בתצוגה היומית.
@@ -11,6 +11,7 @@
       ברצף לא נספרים, וגם לא שוברים אותו: יום שהכיתה לא מולאה בו, יום שהתלמיד היה בו בגיחה או בטיול, שבת, ושישי בלי אף כניסה בשער.
    ⬛ v1.2.0 · רני: "אם תלחץ על השם תראה את הפירוט". ב"חסרים ברצף", לחיצה על שם פותחת את הימים אחד אחד: באילו תאריכים חסר/ה,
       מתי היה/תה לאחרונה, ואילו ימים לא נספרו ולמה (הכיתה לא מולאה, גיחה או טיול). החישוב עצמו לא השתנה (MINOR).
+   ⬛ v1.2.1 · גיחה מהגנט של כמה ימים: מי שיצא נספר "בגיחה" גם בימים הבאים, עד סוף האירוע או עד "חזרנו" (PATCH).
    ⬛ דיווחי "תלמידים בחוץ" (לא בשיעור, תלבושת, משמעת) — מספרים בלבד, בלי שמות. */
 window.YOM=(()=>{
   const TU='https://ohxnrjtdenylcwnszzfq.supabase.co/rest/v1/',TK='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
@@ -40,15 +41,17 @@ window.YOM=(()=>{
     HC={d,L};return L;
   }
   const dm=d=>+d.slice(8)+'.'+ +d.slice(5,7);
+  /* גיחה של כמה ימים: מי שיצא ביום הראשון נספר בחוץ גם בימים הבאים, עד סוף האירוע */
+  const span=(tag,left,d)=>EVENTS.some(e=>GICHA[e.id]&&GICHA[e.id].tag===tag&&e.start_date<=left&&left<=d&&e.end_date>=d);
   async function attn(d,S,soft){
     const evs=EVENTS.filter(e=>e.start_date<=d&&e.end_date>=d),gs=evs.filter(e=>GICHA[e.id]);
     const [H,tc,rows]=await Promise.all([soft('ימים קודמים',hist(d)),soft('טלפונים של מחנכים',api('class_teachers?select=class_name,teacher_name,phone')),
-      gs.length?soft('גיחות היום',all(trips,'trip_attendance_status?source_type=eq.gicha&trip_name=in.('+encodeURIComponent(gs.map(e=>'"'+GICHA[e.id].tag.replace(/(["\\])/g,'\\$1')+'"').join(','))+')&left_school_at=gte.'+add(d,-1)+'T20:00:00Z&select=student_id,trip_name,left_school_at,is_active,returned_at&order=id')):[]]);
+      gs.length?soft('גיחות היום',all(trips,'trip_attendance_status?source_type=eq.gicha&trip_name=in.('+encodeURIComponent(gs.map(e=>'"'+GICHA[e.id].tag.replace(/(["\\])/g,'\\$1')+'"').join(','))+')&left_school_at=gte.'+add(gs.map(e=>e.start_date).sort()[0],-1)+'T20:00:00Z&select=student_id,trip_name,left_school_at,is_active,returned_at&order=id')):[]]);
     const run=[];Object.values(S).forEach(s=>{if(s.st!=='no'&&s.st!=='none')return;let n=s.st==='no'?1:0,since=n?d:'',full=true;
       for(const h of H){const v=h.m.get(s.id);if(!v||v==='x'||v==='t')continue;if(v==='in'){full=false;break}n++;since=h.k}
       if(n>=3)run.push({days:[{k:d,v:s.st==='no'?'no':'un',g:''},...H.filter(h=>h.m.has(s.id)).map(h=>({k:h.k,v:h.m.get(s.id),g:h.g(s.id)}))],id:s.id,n:s.n,c:s.c,k:n,since,full,un:s.st==='none'})});
     run.sort((a,b)=>b.k-a.k||byCls(a.c,b.c)||a.n.localeCompare(b.n,'he'));
-    const G2=gs.map(e=>{const c=GICHA[e.id],R=rows.filter(r=>r.trip_name===c.tag&&il(r.left_school_at)===d),o=new Set(R.filter(r=>r.is_active).map(r=>r.student_id)),b=new Set(R.filter(r=>!r.is_active&&r.returned_at&&!o.has(r.student_id)).map(r=>r.student_id));return {id:e.id,t:e.title,name:c.name,phone:c.phone,o:o.size,b:b.size,plan:c.mode==='ok'?c.ok.length+c.okx.length:0}});
+    const G2=gs.map(e=>{const c=GICHA[e.id],R=rows.filter(r=>r.trip_name===c.tag&&il(r.left_school_at)>=e.start_date&&il(r.left_school_at)<=d),o=new Set(R.filter(r=>r.is_active).map(r=>r.student_id)),b=new Set(R.filter(r=>!r.is_active&&r.returned_at&&!o.has(r.student_id)).map(r=>r.student_id));return {id:e.id,t:e.title,name:c.name,phone:c.phone,o:o.size,b:b.size,plan:c.mode==='ok'?c.ok.length+c.okx.length:0}});
     const maybe=evs.filter(e=>!GICHA[e.id]&&(e.track==='junior'||e.track==='senior')&&/טיול|סיור|של["״']{1,2}ח/.test(e.title)&&!/טיול שנתי/.test(e.title)).map(e=>({id:e.id,t:e.title}));
     const T2={};tc.forEach(r=>T2[nc(r.class_name)]=r);
     return {run,G2,maybe,T2};
@@ -97,7 +100,7 @@ window.YOM=(()=>{
     rel.filter(r=>il(r.released_at)===d).forEach(r=>{const s=S[r.student_id];if(s){s.st='rel';s.t=s.t||hm(r.released_at);s.why=r.release_reason||''}});
     let R=out.filter(r=>!/\(בוטל\)$/.test(r.trip_name||'')&&r.left_school_at);
     if(live){let ok=null;if(R.some(r=>r.source_type!=='gicha'))ok=new Set((await soft('טיולים',trips('trips?is_active=eq.true&start_date=lte.'+d+'&select=id'))).map(t=>String(t.id)));
-      R=R.filter(r=>r.source_type==='gicha'?!(/^(🧪|📅)/u.test(r.trip_name||'')&&il(r.left_school_at)!==d):ok.has(String(r.trip_id)))}
+      R=R.filter(r=>r.source_type==='gicha'?!(/^(🧪|📅)/u.test(r.trip_name||'')&&il(r.left_school_at)!==d&&!span(r.trip_name,il(r.left_school_at),d)):ok.has(String(r.trip_id)))}
     else R=R.filter(r=>{const l=il(r.left_school_at);return l===d||(l<d&&r.returned_at&&il(r.returned_at)>=d)});
     const TR={},seen=new Set();
     R.forEach(r=>{const k=r.trip_name||'גיחה',id=String(r.student_id);if(seen.has(k+id))return;seen.add(k+id);const s=S[id],p=String(r.student_name||'').split(' · ');

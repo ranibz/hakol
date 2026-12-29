@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- גרסה: v73.15 | תאריך: 2026-12-29 | רני: "הגיחה לוייצמן עד מחר". גיחה מהגנט של כמה ימים: מי שיצא נספר מחוץ לבית הספר עד היום האחרון
+     של האירוע, או עד "חזרנו" (gichaSpans, לפי gantt_events + app_state 'gicha:*') (PATCH). -->
 <!-- גרסה: v73.14 | תאריך: 2026-12-27 | גיחות מהגנט (gicha-yom.html, trip_name מתחיל ב-📅): גיחה שלא נסגרה אתמול לא נספרת היום, כמו הטכניון.
      בכרטיס "גיחה פעילה" גיחות בלי gicha_id (גנט, טכניון) מופרדות לפי השם — קודם שתי גיחות כאלה התאחדו לאחת (PATCH). -->
 <!-- גרסה: v73.13 | תאריך: 2026-12-24 | רני: "את נושא דף התלונות להוריד לגמרי". הוסרו שורת התלונות והקוד שלה (PATCH). -->
@@ -554,7 +556,7 @@
     <div class="header">
         <div style="text-align:center;">
             <h1>🚨 מערכת חירום - גליל מערבי</h1>
-            <span class="header-credit">פיתוח - רני בן זאב | v73.14</span>
+            <span class="header-credit">פיתוח - רני בן זאב | v73.15</span>
         </div>
         <div id="userInfo" style="display:none;">
             <button class="btn-logout" onclick="logout()">יציאה</button>
@@ -1056,7 +1058,25 @@ const TRIPS_SKEY = 'sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
 function technionStale(r) {
     if (!r || !/^(🧪|📅)/u.test(String(r.trip_name || '')) || !r.left_school_at) return false;
     const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' });
-    return d.format(new Date(r.left_school_at)) !== d.format(new Date());
+    const left = d.format(new Date(r.left_school_at)), now = d.format(new Date());
+    if (left === now) return false;
+    return !(GICHA_SPANS[r.trip_name] || []).some(s => left >= s.from && now <= s.to);
+}
+/* v73.15 — טווח הימים של הגיחות מהגנט שפעילות היום ונמשכות יותר מיום אחד: { trip_name: [{from,to}] } */
+let GICHA_SPANS = {}, gichaSpansAt = 0;
+async function gichaSpans() {
+    if (Date.now() - gichaSpansAt < 60000) return;
+    try {
+        const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+        const get = async p => { const r = await fetch(SURL + '/rest/v1/' + p, { headers: { apikey: SKEY, Authorization: 'Bearer ' + SKEY } }); if (!r.ok) throw new Error(r.status); return r.json(); };
+        const ev = (await get('gantt_events?select=id,start_date,end_date&start_date=lt.' + t + '&end_date=gte.' + t));
+        const m = {};
+        if (ev.length) (await get('app_state?select=key,value&key=like.gicha:*')).forEach(x => {
+            const e = ev.find(e => 'gicha:' + e.id === x.key); if (!e) return;
+            try { const c = JSON.parse(x.value); (m[c.tag] = m[c.tag] || []).push({ from: e.start_date, to: e.end_date }); } catch (e) {}
+        });
+        GICHA_SPANS = m; gichaSpansAt = Date.now();
+    } catch (e) { console.warn('[gicha] spans:', e.message); }
 }
 async function tripsApi(path) {
     try {
@@ -1827,6 +1847,7 @@ async function renderUnifiedSummary(opts) {
             tripsApi('trip_attendance_status?is_active=eq.true&select=student_id,trip_id,source_type,trip_name,left_school_at'),
             tripsApi(`trips?is_active=eq.true&start_date=lte.${todayStr}&select=id`)
         ]);
+        await gichaSpans();   /* v73.15 */
         // סט של מזהי טיולים שכבר התחילו
         const startedTripIds = new Set((activeTrips || []).map(t => String(t.id)));
         (tripRecs || []).forEach(r => {
@@ -2962,6 +2983,7 @@ async function renderGichaStatusCard(containerId) {
     // טעינת תלמידים פעילים בגיחה (source_type='gicha', is_active=true)
     let records = await tripsApi("trip_attendance_status?source_type=eq.gicha&is_active=eq.true&select=student_id,student_name,gicha_id,trip_name,coordinator_name,coordinator_phone,left_school_at&order=left_school_at.desc");
 
+    await gichaSpans();
     if (records) records = records.filter(r => !technionStale(r));   /* v73.4 */
     if (!records || records.length === 0) {
         card.style.display = 'none';

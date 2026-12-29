@@ -1,7 +1,12 @@
 <!DOCTYPE html>
 <!--
   גיחה מהגנט — הקראת שמות ביום הגיחה · eshi/emergency/gicha-yom.html
-  v1.2.2 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.3.0 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.3.0 | רני: "הגיחה לוייצמן עד מחר, מחר שתלחץ על האירוע בלוח הגאנט, שיהיה לה את אלה שיצאו היום כדי שתבדוק שמות לפיהם בחזור".
+     · גיחה של כמה ימים: מי שיצא נשאר מסומן בחוץ עד "חזרנו", ולא נסגר לבד בחצות. גם במערכת הנוכחות (emergency-drill v73.15) ובלוח (gantt-yom.js).
+     · "בדיקה בחזור": רשימת מי שיצא בלבד, הקראה או סריקה, ומי עוד לא נבדק. נפתחת לבד כשיש מי שיצא ביום קודם, ואפשר גם באותו יום.
+       נשמר ב-app_state, מפתח לכל תלמיד ויום ('gichachk:<אירוע>:<תאריך>:<תלמיד>'), כדי ששני מכשירים לא ידרסו זה את זה.
+     · "חזרנו" לפני היום האחרון, או כשיש מי שלא נבדק: אזהרה לפני הלחיצה השנייה. ?demo= מראה גם את מי שכבר יצא באמת.
   v1.2.2 | שם האישור שהגיחה מחוברת אליו מוצג מעל הרשימה. "י6" ו"י 6" הן כיתה אחת בלשוניות. בחיפוש: תלמיד שמופיע ברשימה בשם הפוך מזוהה.
   v1.2.1 | רני: "למה גולדמן גבריאל לא נוסף לרשימה?". בחיפוש שם בלי אישור: כפתור "למה אין אישור? בדיקה" שמראה איך התלמיד/ה
      רשום/ה באישור שמחובר לגיחה, ואם ההורה מילא אישור אחר.
@@ -54,11 +59,12 @@ input{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;
 #res b{font-size:2rem;line-height:1.2}#res strong{font-size:1.7rem}#res span{font-size:1.15rem;max-width:30ch}#res button{font:inherit;font-weight:800;font-size:1.1rem;min-height:54px;padding:0 22px;border-radius:12px;border:2px solid #fff;background:rgba(0,0,0,.22);color:#fff;width:min(320px,100%)}#res .w{background:#fff;color:#17212b}
 details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 .msg{overflow-wrap:anywhere}
+.md{display:flex;gap:6px;margin:0 0 10px}.md[hidden]{display:none}.md button{flex:1;font:inherit;font-weight:800;min-height:50px;border-radius:12px;border:1.5px solid var(--line);background:#fff;color:var(--ink)}.md .on{background:var(--ink);border-color:var(--ink);color:#fff}
 </style>
 </head>
 <body>
 <header><div class="in"><p class="dm" id="dm" hidden><b>תצוגה לניסיון.</b> אפשר לסמן ולסרוק, שום דבר לא נשמר.</p><a id="gl" href="gantt.html?view=1" class="sm">ללוח הגנט</a><h1 id="t">גיחה</h1><p class="sm" id="s">טוען…</p><div class="cnt" id="c" hidden><b id="n">0</b><span id="nt"></span></div><div class="tabs" id="tabs" role="group" aria-label="כיתות"></div></div></header>
-<main class="in"><button class="btn scan" id="scan" hidden>📷 סריקת כרטיסי תלמיד</button><div id="cam" hidden><div id="reader"></div></div><div id="note" role="status"></div><div id="ish"></div><div id="list"></div>
+<main class="in"><button class="btn scan" id="scan" hidden>📷 סריקת כרטיסי תלמיד</button><div id="cam" hidden><div id="reader"></div></div><div id="note" role="status"></div><div id="md" class="md" role="group" aria-label="מה עושים" hidden><button data-m="0">מי יצא</button><button data-m="1">בדיקה בחזור</button></div><div id="ish"></div><div id="list"></div>
 <details id="add" hidden><summary>הוספת תלמיד/ה לפי שם</summary><input id="q" placeholder="הקלידו שם" autocomplete="off" aria-label="חיפוש תלמיד"><div id="qr"></div></details></main>
 <div class="foot" id="foot" hidden><div class="in"><button class="btn" id="back">חזרנו לבית הספר</button></div></div>
 <div id="res" role="alertdialog" aria-live="assertive" hidden></div>
@@ -69,10 +75,10 @@ const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=
 async function call(base,key,path,o={}){const r=await fetch(base+'/rest/v1/'+path,{method:o.method||'GET',body:o.body,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:o.prefer||''}});const t=await r.text();if(!r.ok){let m=t;try{const j=JSON.parse(t);m=[j.message,j.details,j.hint].filter(Boolean).join(' | ')+' ('+j.code+')'}catch(e){}throw new Error(String(m||r.status).slice(0,400))};return t?JSON.parse(t):null}
 const DEMO=/^\d{4}-\d\d-\d\d$/.test(new URLSearchParams(location.search).get('demo')||'')?new URLSearchParams(location.search).get('demo'):'';
 /* ניסיון: קוראים את הרשימות האמיתיות, אבל כל כתיבה נשארת בזיכרון של הדף */
-const DM=[];async function demoTr(p,o={}){const q=new URLSearchParams(p.split('?')[1]||'');if(o.method==='POST'){JSON.parse(o.body).forEach(x=>DM.push({returned_at:null,...x,id:DM.length+1}));return null}
+const DM=[];let DMS=0;async function demoTr(p,o={}){if(!DMS){DMS=1;try{(await call(TURL,TKEY,'trip_attendance_status?source_type=eq.gicha&trip_name=eq.'+enc(CFG.tag)+'&select=*&order=left_school_at.asc')||[]).forEach(r=>DM.push({...r,id:DM.length+1}))}catch(e){}}const q=new URLSearchParams(p.split('?')[1]||'');if(o.method==='POST'){JSON.parse(o.body).forEach(x=>DM.push({returned_at:null,...x,id:DM.length+1}));return null}
   const L=DM.filter(r=>['trip_name','student_id','is_active'].every(k=>!q.get(k)||String(r[k])===q.get(k).slice(3)));if(o.method==='PATCH'){L.forEach(r=>Object.assign(r,JSON.parse(o.body)));return null}return L.map(r=>({...r}))}
 const hk=(p,o)=>DEMO&&o&&o.method&&!p.startsWith('rpc/')?Promise.resolve(null):call(SURL,SKEY,p,o),tr=(p,o)=>DEMO?demoTr(p,o):call(TURL,TKEY,p,o);
-const dayOf=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d)),today=()=>dayOf(Date.now()),hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),he=s=>{const [y,m,d]=s.split('-');return new Intl.DateTimeFormat('he',{weekday:'long'}).format(new Date(+y,m-1,+d))+' '+(+d)+'.'+(+m)};
+const dayOf=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d)),today=()=>dayOf(Date.now()),day=()=>DEMO||today(),hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),he=s=>{const [y,m,d]=s.split('-');return new Intl.DateTimeFormat('he',{weekday:'long'}).format(new Date(+y,m-1,+d))+' '+(+d)+'.'+(+m)};
 const ID=new URLSearchParams(location.search).get('e')||'';
 if(new URLSearchParams(location.search).get('view')!=='1')$('gl').href='gantt.html';
 if(DEMO){$('gl').href='gantt.html?view=1&scale=week&demo='+DEMO;$('dm').hidden=false}
@@ -99,10 +105,11 @@ const twin=id=>{const f=[...FOUND,...STU].find(s=>String(s.id)===String(id));ret
 const hasOk=id=>!OKM()||CFG.ok.includes(String(id))||String(id).startsWith('ishur:')||!!twin(id);
 const inl=L=>'('+L.map(c=>'"'+String(c).replace(/(["\\])/g,'\\$1')+'"').join(',')+')';
 const G=['ז','ח','ט','י','יא','יב'],ck=c=>{const g=(String(c).replace(/['׳’"״`]/g,'').trim().match(/^(יב|יא|ז|ח|ט|י)/)||[])[1];return (g?G.indexOf(g):9)*100+(parseInt(String(c).replace(/\D/g,''))||0)};
+const cn=c=>String(c||'').replace(/^(יב|יא|ז|ח|ט|י)['׳]?\s*(\d+)$/,'$1 $2');
 async function students(){let S=[];
   if(CFG.mode==='scan'){STU=[];TAB='+';return}
   if(OKM()){for(let o=0;o<CFG.ok.length;o+=80)S.push(...(await hk('students?select=id,name,class&id=in.'+enc(inl(CFG.ok.slice(o,o+80))))||[]));
-    const cn=c=>String(c||'').replace(/^(יב|יא|ז|ח|ט|י)['׳]?\s*(\d+)$/,'$1 $2');S.push(...CFG.okx.map(x=>({id:'ishur:'+x.n+':'+x.c,name:x.n,class:x.c})));S.sort((a,b)=>ck(a.class)-ck(b.class)||String(a.name).localeCompare(b.name,'he'));S.forEach(s=>s.class=cn(s.class));STU=S;TAB=TAB||'*';return}
+    S.push(...CFG.okx.map(x=>({id:'ishur:'+x.n+':'+x.c,name:x.n,class:x.c})));S.sort((a,b)=>ck(a.class)-ck(b.class)||String(a.name).localeCompare(b.name,'he'));S.forEach(s=>s.class=cn(s.class));STU=S;TAB=TAB||'*';return}
   for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&class=in.'+enc(inl(CFG.classes))+'&order=id&limit=1000&offset='+o)||[];S.push(...r);if(r.length<1000)break}
   STU=S.sort((a,b)=>CFG.classes.indexOf(a.class)-CFG.classes.indexOf(b.class)||String(a.name).localeCompare(b.name,'he'));TAB=TAB||CFG.classes[0]}
 /* עדכון מי אישר, ממערכת האישורים. נשמר בגיחה, כדי שכולם יראו */
@@ -135,16 +142,31 @@ async function auto(){if(!OKM()||AUTO||DEMO||BUSY||PEND.size||$('ip')||today()>E
 setInterval(()=>{if(CFG&&EV&&document.visibilityState==='visible')auto()},60000);
 document.addEventListener('visibilitychange',()=>{if(CFG&&EV&&document.visibilityState==='visible')auto()});
 async function load(){const n=++SEQ,rows=await tr('trip_attendance_status?source_type=eq.gicha&trip_name=eq.'+enc(CFG.tag)+'&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.asc')||[];if(n!==SEQ)return;
-  const old=rows.filter(r=>r.is_active&&dayOf(r.left_school_at)<today());if(old.length)tr('trip_attendance_status?id=in.('+old.map(r=>r.id).join(',')+')',{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})}).catch(()=>{});
-  const seen=new Set();ON=rows.filter(r=>dayOf(r.left_school_at)===today()).sort((a,b)=>b.is_active-a.is_active).filter(r=>!seen.has(String(r.student_id))&&seen.add(String(r.student_id)));
+  const old=rows.filter(r=>r.is_active&&dayOf(r.left_school_at)<EV.start_date);if(old.length)tr('trip_attendance_status?id=in.('+old.map(r=>r.id).join(',')+')',{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})}).catch(()=>{});
+  const seen=new Set();await chkLoad();if(n!==SEQ)return;ON=rows.filter(r=>dayOf(r.left_school_at)>=EV.start_date).sort((a,b)=>b.is_active-a.is_active).filter(r=>!seen.has(String(r.student_id))&&seen.add(String(r.student_id)));
   const ids=new Set(STU.map(s=>String(s.id)));EXTRA=ON.filter(r=>r.is_active&&!ids.has(String(r.student_id))).map(r=>{const p=String(r.student_name).split(' · ');return {id:r.student_id,name:p[0],class:p[1]||''}})}
-function render(){const L=live(),a=act();
+/* ===== בדיקה בחזור: מי שיצא, ומי מהם כבר נבדק ===== */
+let RET=null,RTAB='*',CHK=new Set(),CP=0;const CKEY=()=>'gichachk:'+ID+':'+day()+':';
+const retOn=()=>live()&&act().length>0&&(RET===null?act().some(r=>dayOf(r.left_school_at)<day()):RET);
+async function chkLoad(){if(DEMO||CP)return;try{const r=await hk('app_state?select=key,value&key=like.'+enc(CKEY()+'*')+'&limit=1000')||[];if(!CP)CHK=new Set(r.filter(x=>x.value==='1').map(x=>x.key.slice(CKEY().length)))}catch(e){}}
+async function check(id,on){id=String(id);CP++;on?CHK.add(id):CHK.delete(id);render();let ok=true;
+  try{await hk('app_state',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify({key:CKEY()+id,value:on?'1':'0'})});note('')}catch(e){ok=false;LERR=e;on?CHK.delete(id):CHK.add(id);note(err(e),1)}CP--;render();return ok}
+const outL=()=>act().map(r=>{const s=STU.find(x=>String(x.id)===String(r.student_id)),p=String(r.student_name).split(' · ');return {id:String(r.student_id),name:s?s.name:p[0],class:cn(s?s.class:p[1]||'')}}).sort((a,b)=>ck(a.class)-ck(b.class)||String(a.name).localeCompare(b.name,'he'));
+const unchk=()=>outL().filter(s=>!CHK.has(s.id));
+function renderRet(){const A=outL(),no=unchk(),cl=[...new Set(A.map(s=>s.class))],tabs=['*','!',...(cl.length>1?cl:[])],of=c=>c==='*'?A:c==='!'?no:A.filter(s=>s.class===c);if(!tabs.includes(RTAB))RTAB='*';
+  $('n').textContent=A.length-no.length;$('nt').textContent=`נבדקו בחזור, מתוך ${A.length} שיצאו`;
+  $('tabs').innerHTML=tabs.map(c=>{const m=of(c);return `<button class="${c===RTAB?'on':''}" aria-pressed="${c===RTAB}" data-t="${esc(c)}">${c==='*'?'כולם':c==='!'?'עוד לא נבדקו':esc(c)}<small>${c==='!'?m.length+' תלמידים':m.filter(s=>CHK.has(s.id)).length+' מתוך '+m.length}</small></button>`}).join('');
+  $('list').innerHTML=(!no.length?'<div class="msg"><b>כולם כאן.</b> כשמגיעים לבית הספר לוחצים למטה "חזרנו לבית הספר".</div>':no.length<A.length&&no.length<=6&&RTAB!=='!'?`<div class="msg bad">עוד לא נבדקו: ${no.map(s=>esc(s.name)).join(', ')}</div>`:'')+
+    of(RTAB).map(s=>{const o=CHK.has(s.id);return `<button class="st${o?' on':''}" aria-pressed="${o}" data-c="${esc(s.id)}"><span>${esc(s.name)} <small>${esc(s.class)}</small></span><i>${o?'כאן ✓':'עוד לא נבדק/ה'}</i></button>`}).join('')}
+function render(){const L=live(),a=act(),R=retOn();
+  $('md').hidden=!(L&&a.length);$('md').querySelectorAll('button').forEach(b=>{const o=(b.dataset.m==='1')===R;b.className=o?'on':'';b.setAttribute('aria-pressed',o)});$('ish').hidden=R;
+  if(R){$('c').hidden=false;$('add').hidden=true;$('scan').hidden=false;$('foot').hidden=false;renderRet();const b=$('back');if(!b.dataset.sure)b.textContent=`חזרנו לבית הספר (${a.length})`;return}
   $('c').hidden=false;$('n').textContent=L?a.length:STU.length;const ret=ON.length-a.length;$('nt').textContent=L?(CFG.mode==='scan'?'יצאו':`יצאו, מתוך ${STU.length} ${OKM()?'עם אישור הורים':'ברשימה'}`)+(ret&&!a.length?`. ${ret} כבר חזרו`:''):'תלמידים ברשימה';
   const cl=OKM()?[...new Set(STU.map(s=>s.class))]:CFG.classes,tabs=[...(OKM()?['*']:[]),...(cl.length>1||!OKM()?cl:[]),...(EXTRA.length||CFG.mode==='scan'?['+']:[])],of=c=>c==='+'?EXTRA:c==='*'?STU:STU.filter(s=>s.class===c);if(!tabs.includes(TAB))TAB=tabs[0];
   $('tabs').innerHTML=tabs.map(c=>{const m=of(c);return `<button class="${c===TAB?'on':''}" aria-pressed="${c===TAB}" data-t="${esc(c)}">${c==='+'?(CFG.mode==='scan'?'יצאו':'נוספו'):c==='*'?'כולם':esc(c)}<small>${L?m.filter(s=>isOut(s.id)).length+' מתוך '+m.length:m.length+' תלמידים'}</small></button>`}).join('');
   const M=of(TAB),left=M.filter(s=>!isOut(s.id));
   $('list').innerHTML=(L&&TAB!=='+'&&left.length?`<button class="btn g" id="all">${left.length===M.length?(TAB==='*'?'כולם יצאו':'כל הכיתה יצאה'):'גם כל השאר יצאו ('+left.length+')'}</button>`:'')+
-    M.map(s=>{const o=isOut(s.id),r=ON.find(x=>String(x.student_id)===String(s.id));return `<button class="st${o?' on':''}" aria-pressed="${o}" data-s="${esc(s.id)}" ${L&&!PEND.has(String(s.id))?'':'disabled'}><span>${esc(s.name)}${TAB==='*'||TAB==='+'?` <small>${esc(s.class)}</small>`:''}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${PEND.has(String(s.id))?'שומר…':o?'יצא/ה '+hm(r.left_school_at):r&&r.returned_at?'חזר/ה '+hm(r.returned_at):L?'לא סומן':''}</i></button>`}).join('')||`<div class="msg">${CFG.mode==='scan'?'עוד לא סומן אף אחד. סרקו כרטיס תלמיד, או הוסיפו לפי שם.':OKM()?'עוד אין אישורי הורים לגיחה הזאת.':'אין תלמידים בכיתה הזאת במצבת.'}</div>`;
+    M.map(s=>{const o=isOut(s.id),r=ON.find(x=>String(x.student_id)===String(s.id));return `<button class="st${o?' on':''}" aria-pressed="${o}" data-s="${esc(s.id)}" ${L&&!PEND.has(String(s.id))?'':'disabled'}><span>${esc(s.name)}${TAB==='*'||TAB==='+'?` <small>${esc(s.class)}</small>`:''}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${PEND.has(String(s.id))?'שומר…':o?'יצא/ה '+(dayOf(r.left_school_at)!==day()?he(dayOf(r.left_school_at)).split(' ').pop()+' ':'')+hm(r.left_school_at):r&&r.returned_at?'חזר/ה '+hm(r.returned_at):L?'לא סומן':''}</i></button>`}).join('')||`<div class="msg">${CFG.mode==='scan'?'עוד לא סומן אף אחד. סרקו כרטיס תלמיד, או הוסיפו לפי שם.':OKM()?'עוד אין אישורי הורים לגיחה הזאת.':'אין תלמידים בכיתה הזאת במצבת.'}</div>`;
   $('add').hidden=!L;$('scan').hidden=!L;$('foot').hidden=!(L&&a.length);const b=$('back');if(!b.dataset.sure)b.textContent=`חזרנו לבית הספר (${a.length})`}
 /* מספר הגיחה במערכת הטיולים. פעם אחת לכל גיחה; אם שני מכשירים פתחו יחד, שניהם משתמשים בראשונה */
 let GID=null;
@@ -160,7 +182,10 @@ let LERR=null;
 async function undo(id){id=String(id);if(PEND.has(id))return;PEND.add(id);render();try{await tr('trip_attendance_status?is_active=eq.true&trip_name=eq.'+enc(CFG.tag)+'&student_id=eq.'+enc(id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,trip_name:CFG.tag+' (בוטל)'})});await load();note('')}catch(e){note(err(e),1)}PEND.delete(id);render()}
 const find=id=>[...STU,...EXTRA,...FOUND].find(s=>String(s.id)===String(id));let FOUND=[];
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]'),s=e.target.closest('[data-s]'),a=e.target.closest('[data-a]');
-  if(t){TAB=t.dataset.t;render();return}
+  const md=e.target.closest('[data-m]'),c2=e.target.closest('[data-c]');
+  if(md){RET=md.dataset.m==='1';note('');render();return}
+  if(c2){if(live())check(c2.dataset.c,!CHK.has(c2.dataset.c));return}
+  if(t){retOn()?RTAB=t.dataset.t:TAB=t.dataset.t;render();return}
   if(s&&live()){const id=s.dataset.s;isOut(id)?undo(id):out([find(id)]);return}
   if(a){const y=find(a.dataset.a),x=OKM()&&!CFG.ok.includes(String(y.id))&&twin(y.id)||y;if(!hasOk(x.id)&&!a.dataset.sure){a.dataset.sure=1;a.querySelector('i').textContent='ללחוץ שוב: יוצא/ת בלי אישור';return}a.disabled=true;await out([x]);$('q').value='';$('qr').innerHTML='';return}
   if(e.target.id==='all'){out(STU.filter(x=>(TAB==='*'||x.class===TAB)&&!isOut(x.id)));return}
@@ -168,7 +193,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]')
   if(e.target.id==='iu2'){$('qr').innerHTML='';$('q').value='';const p=BADP?'':GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);$('ish').scrollIntoView({block:'center'});const i=$('ip');if(i)i.focus();return}
   if(e.target.id==='iu'){const p=BADP?'':GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);return}
   if(e.target.id==='ig'){const p=$('ip').value.trim();if(p)ishGo(p);return}
-  if(e.target.id==='back'){const b=$('back');if(BUSY)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ללחוץ שוב: כולם חזרו';setTimeout(()=>{delete b.dataset.sure;if(!BUSY)render()},4000);return}
+  if(e.target.id==='back'){const b=$('back');if(BUSY)return;if(!b.dataset.sure){b.dataset.sure=1;const u=CHK.size?unchk().length:0;b.textContent=day()<EV.end_date?'הגיחה עד '+he(EV.end_date)+'. ללחוץ שוב רק אם כולם חזרו היום':u?`ללחוץ שוב: כולם חזרו, גם ${u} שלא נבדקו`:'ללחוץ שוב: כולם חזרו';setTimeout(()=>{delete b.dataset.sure;if(!BUSY)render()},4000);return}
     BUSY=1;b.disabled=true;b.textContent='שומר…';
     try{await load();const L=act();await tr('trip_attendance_status?is_active=eq.true&trip_name=eq.'+enc(CFG.tag),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})});
       let m='';try{await hk('daily_attendance',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify(L.filter(r=>!String(r.student_id).startsWith('ishur:')).map(r=>({student_id:r.student_id,status:'present'})))})}catch(x){m=' הסימון "נוכח" במצבת של היום לא נשמר, אז עדכנו את המחנכים.'}
@@ -194,6 +219,10 @@ async function onScan(x){const n=Date.now();if(SB||(x===LT&&n-LA<5000))return;SB
   try{const c=((await hk('rpc/gate_card',{method:'POST',body:JSON.stringify({p_token:k})}))||[])[0];
     if(!c){buzz(false);show('no','<b>הכרטיס לא מוכר</b><span>אפשר להוסיף לפי שם, בתחתית הדף.</span>',4500);return}
     const s={id:c.student_id,name:c.name,class:c.class||''};
+    if(retOn()){const o=act().find(r=>String(r.student_id)===String(s.id))||(x=>x&&act().find(r=>String(r.student_id)===x.id))(outL().find(x=>nw(x.name,x.class)===nw(s.name,s.class)));
+      if(!o){buzz(false);show('no','<b>לא ברשימת היוצאים</b>'+who(s)+'<span>התלמיד/ה לא סומן/ה ביציאה.</span>',4500);return}
+      if(CHK.has(String(o.student_id))){buzz(false);show('used','<b>כבר נבדק/ה</b>'+who(s),2000);return}
+      if(await check(o.student_id,true)){buzz(true);show('ok','<b>כאן ✓</b>'+who(s)+`<span>נבדקו ${act().length-unchk().length} מתוך ${act().length}</span>`,1800)}else{buzz(false);LT='';show('no','<b>הסימון לא נשמר</b>'+who(s),4000)}return}
     if(isOut(s.id)){buzz(false);show('used','<b>כבר סומן/ה</b>'+who(s),2500);return}
     if(!hasOk(s.id)){WAIT=s;buzz(false);show('no','<b>אין אישור הורים</b>'+who(s)+'<span>אם ההורים אישרו עכשיו, לחצו קודם "עדכון האישורים" בדף.</span><button class="w" data-r="no">לא יוצא/ת</button><button data-r="yes">יוצא/ת בכל זאת</button>');return}
     await mark(s)}catch(e){buzz(false);LT='';show('no','<b>הבדיקה נכשלה</b><span>'+esc(err(e))+'</span>',4500)}}
