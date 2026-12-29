@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!--
   גיחה מהגנט — הקראת שמות ביום הגיחה · eshi/emergency/gicha-yom.html
-  v1.1.2 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.2.0 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.2.0 | רני: "אני רוצה שאם יש אישור זה יעדכן אוטומטי את רשימת היוצאים". בגיחה לפי אישורים הרשימה מתעדכנת לבד כל דקה:
+     · מכשיר שהוקלדה בו הסיסמה (פעם אחת) קורא את האישורים ממערכת האישורים ושומר בגיחה; שאר המכשירים מקבלים את הרשימה מהגיחה.
+     · שם שנוסף מוצג בהודעה. האישור מוסיף לרשימה בלבד; "יצא/ה" מסמנים ביד או בסריקה. מכשיר בלי סיסמה מציג איך מפעילים.
   v1.1.2 | רני: "למה לא נוסף גולדמן, ההורה מילא טופס הורים". הרשימה היא של מועד העדכון האחרון, וזה לא היה ברור.
      · בחיפוש שם בלי אישור כתוב ממתי הרשימה, ולידו כפתור "עדכון האישורים עכשיו".
   v1.1.1 | רני: "יצאו לגיחה ולא מצליחים לסמן שמות". הטבלה trip_attendance_status לא מקבלת רשומת גיחה בלי gicha_id (שגיאה 23514).
@@ -82,7 +85,7 @@ async function boot(){
     if(!ID||!EV||!CFG||!CFG.classes||!(CFG.classes.length||CFG.mode==='ok'||CFG.mode==='scan')){$('t').textContent='הגיחה לא נמצאה';$('s').textContent='ייתכן שהאירוע נמחק מלוח הגנט. חזרו ללוח ובדקו.';return}
     $('t').textContent=EV.title;$('s').textContent=he(EV.start_date)+(EV.end_date>EV.start_date?' עד '+he(EV.end_date):'')+(CFG.name?' · אחראי/ת: '+CFG.name:'');document.title=EV.title;
     await students();
-    if(live())await load();ishDraw();render();if(OKM()&&today()<=EV.end_date&&GI.pwd(CFG.ev.code))ishGo(GI.pwd(CFG.ev.code),1);
+    if(live())await load();ishDraw();render();auto();
     if(!live())note(today()<EV.start_date?'זו הרשימה לגיחה. ביום הגיחה נכנסים לכאן מלוח הגנט, ואז אפשר לסמן מי יצא.':'הגיחה הזאת כבר הייתה. אי אפשר לסמן בה.');
   }catch(e){$('s').textContent='';note('הדף לא נטען. בדקו חיבור ורעננו. ('+String(e.message).slice(0,80)+')',1)}
 }
@@ -97,12 +100,24 @@ async function students(){let S=[];
   for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&class=in.'+enc(inl(CFG.classes))+'&order=id&limit=1000&offset='+o)||[];S.push(...r);if(r.length<1000)break}
   STU=S.sort((a,b)=>CFG.classes.indexOf(a.class)-CFG.classes.indexOf(b.class)||String(a.name).localeCompare(b.name,'he'));TAB=TAB||CFG.classes[0]}
 /* עדכון מי אישר, ממערכת האישורים. נשמר בגיחה, כדי שכולם יראו */
-async function ishur(p){const A=[];for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&order=id&limit=1000&offset='+o)||[];A.push(...r);if(r.length<1000)break}
+const same=(a,b)=>JSON.stringify([[...a.ok].sort(),a.okx.map(x=>x.n+x.c).sort(),a.total])===JSON.stringify([[...b.ok].sort(),b.okx.map(x=>x.n+x.c).sort(),b.total]);
+async function ishur(p,auto){const A=[];for(let o=0;;o+=1000){const r=await hk('students?select=id,name,class&order=id&limit=1000&offset='+o)||[];A.push(...r);if(r.length<1000)break}
   const x=await GI.read(CFG.ev.code,p,A),cur=await hk('app_state?select=value&key=eq.'+enc('gicha:'+ID));let c=CFG;try{c=JSON.parse(cur[0].value)}catch(e){}
   if(!c.ev||c.ev.code!==CFG.ev.code)throw new Error('הגדרת הגיחה השתנתה. רעננו את הדף.');
+  if(auto&&c.ok&&c.okx&&same(c,x)&&Date.now()-new Date(c.okAt)<3e5){if(!same(CFG,c)){CFG=c;await students()}CFG=c;return}
   c={...c,ok:x.ok,okx:x.okx,total:x.total,okAt:new Date().toISOString()};await hk('app_state',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:JSON.stringify({key:'gicha:'+ID,value:JSON.stringify(c)})});CFG=c;await students();if(live())await load()}
-function ishDraw(ask){if(!OKM())return;$('ish').innerHTML=`<p class="sm">ברשימה מי שיש לו אישור הורים: ${STU.length} מתוך ${CFG.total}. עודכן ${he(dayOf(CFG.okAt))} ב-${hm(CFG.okAt)}. <button class="lk" id="iu">עדכון האישורים</button></p>`+(ask?`<div class="msg"><label for="ip">${ask===2?'הסיסמה לא נכונה. ':''}סיסמת הרכזים, או סיסמת המעקב של האישור (פעם אחת במכשיר הזה)</label><input type="password" id="ip" autocomplete="off" style="margin:8px 0"><button class="btn" id="ig">עדכון</button></div>`:'')}
-async function ishGo(p,quiet){const b=$('iu');if(b){b.disabled=true;b.textContent='מעדכן…'}try{await ishur(p);ishDraw();render()}catch(e){const bad=/סיסמה/.test(e.message);ishDraw(bad&&!quiet?2:0);if(!bad&&!quiet)note('האישורים לא עודכנו. '+err(e).replace('הסימון לא נשמר, ',''),1)}}
+function ishDraw(ask){if(!OKM())return;$('ish').innerHTML=`<p class="sm">ברשימה מי שיש לו אישור הורים: ${STU.length} מתוך ${CFG.total}. עודכן ${he(dayOf(CFG.okAt))} ב-${hm(CFG.okAt)}. <button class="lk" id="iu">עדכון האישורים</button>${DEMO||today()>EV.end_date?'':GI.pwd(CFG.ev.code)&&!BADP?'<br>הרשימה מתעדכנת לבד כשהורה מאשר.':'<br>כדי שהרשימה תתעדכן לבד, לחצו על "עדכון האישורים" והקלידו את הסיסמה פעם אחת.'}</p>`+(ask?`<div class="msg"><label for="ip">${ask===2?'הסיסמה לא נכונה. ':''}סיסמת הרכזים, או סיסמת המעקב של האישור (פעם אחת במכשיר הזה)</label><input type="password" id="ip" autocomplete="off" style="margin:8px 0"><button class="btn" id="ig">עדכון</button></div>`:'')}
+async function ishGo(p,quiet){const b=$('iu');if(b){b.disabled=true;b.textContent='מעדכן…'}try{await ishur(p);BADP=0;ishDraw();render()}catch(e){const bad=/סיסמה/.test(e.message);ishDraw(bad&&!quiet?2:0);if(!bad&&!quiet)note('האישורים לא עודכנו. '+err(e).replace('הסימון לא נשמר, ',''),1)}}
+/* עדכון אוטומטי, כל דקה. לא נוגעים במסך בזמן שמקלידים סיסמה או שומרים סימון */
+let AUTO=0,BADP=0;
+async function auto(){if(!OKM()||AUTO||DEMO||BUSY||PEND.size||$('ip')||today()>EV.end_date)return;AUTO=1;
+  const was=new Set(STU.map(s=>String(s.id))),at=CFG.okAt,p=GI.pwd(CFG.ev.code);
+  try{if(p&&!BADP){try{await ishur(p,1)}catch(e){if(/סיסמה/.test(e.message))BADP=1;else throw e}}
+    if(!p||BADP){const cur=await hk('app_state?select=value&key=eq.'+enc('gicha:'+ID));const c=JSON.parse(cur[0].value);if(c.mode==='ok'&&c.okAt!==CFG.okAt){CFG=c;await students();if(live())await load()}}
+    if(CFG.okAt!==at||STU.length!==was.size){const nw=STU.filter(s=>!was.has(String(s.id)));if(nw.length)note('אישור הורים חדש: '+nw.map(s=>s.name+' '+(s.class||'')).join(', '))}
+    if(!$('ip'))ishDraw();if(!PEND.size&&!BUSY)render()}catch(e){}AUTO=0}
+setInterval(()=>{if(CFG&&EV&&document.visibilityState==='visible')auto()},60000);
+document.addEventListener('visibilitychange',()=>{if(CFG&&EV&&document.visibilityState==='visible')auto()});
 async function load(){const n=++SEQ,rows=await tr('trip_attendance_status?source_type=eq.gicha&trip_name=eq.'+enc(CFG.tag)+'&select=id,student_id,student_name,left_school_at,is_active,returned_at&order=left_school_at.asc')||[];if(n!==SEQ)return;
   const old=rows.filter(r=>r.is_active&&dayOf(r.left_school_at)<today());if(old.length)tr('trip_attendance_status?id=in.('+old.map(r=>r.id).join(',')+')',{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,returned_at:new Date().toISOString()})}).catch(()=>{});
   const seen=new Set();ON=rows.filter(r=>dayOf(r.left_school_at)===today()).sort((a,b)=>b.is_active-a.is_active).filter(r=>!seen.has(String(r.student_id))&&seen.add(String(r.student_id)));
@@ -133,8 +148,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]')
   if(s&&live()){const id=s.dataset.s;isOut(id)?undo(id):out([find(id)]);return}
   if(a){const x=find(a.dataset.a);if(!hasOk(x.id)&&!a.dataset.sure){a.dataset.sure=1;a.querySelector('i').textContent='ללחוץ שוב: יוצא/ת בלי אישור';return}a.disabled=true;await out([x]);$('q').value='';$('qr').innerHTML='';return}
   if(e.target.id==='all'){out(STU.filter(x=>(TAB==='*'||x.class===TAB)&&!isOut(x.id)));return}
-  if(e.target.id==='iu2'){$('qr').innerHTML='';$('q').value='';const p=GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);$('ish').scrollIntoView({block:'center'});const i=$('ip');if(i)i.focus();return}
-  if(e.target.id==='iu'){const p=GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);return}
+  if(e.target.id==='iu2'){$('qr').innerHTML='';$('q').value='';const p=BADP?'':GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);$('ish').scrollIntoView({block:'center'});const i=$('ip');if(i)i.focus();return}
+  if(e.target.id==='iu'){const p=BADP?'':GI.pwd(CFG.ev.code);p?ishGo(p):ishDraw(1);return}
   if(e.target.id==='ig'){const p=$('ip').value.trim();if(p)ishGo(p);return}
   if(e.target.id==='back'){const b=$('back');if(BUSY)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ללחוץ שוב: כולם חזרו';setTimeout(()=>{delete b.dataset.sure;if(!BUSY)render()},4000);return}
     BUSY=1;b.disabled=true;b.textContent='שומר…';
