@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!--
   גיחה מהגנט — הקראת שמות ביום הגיחה · eshi/emergency/gicha-yom.html
-  v1.1.0 | 27.12.2026 | פיתוח: רני בן זאב
+  v1.1.1 | 29.12.2026 | פיתוח: רני בן זאב
+  v1.1.1 | רני: "יצאו לגיחה ולא מצליחים לסמן שמות". הטבלה trip_attendance_status לא מקבלת רשומת גיחה בלי gicha_id (שגיאה 23514).
+     · בסימון הראשון נפתחת לגיחה רשומה אחת ב-gichot (סטטוס closed, כדי שלא תופיע ב"גיחות פעילות"), והמספר שלה נשלח עם כל תלמיד.
+     · הודעת שגיאה מלאה וקריאה, שלא גולשת מהמסך.
   v1.1.0 | רני: "הקבוצה לא הומוגנית, אני רוצה שתי אפשרויות: סריקה (לאפשר בכל הגיחות גם הקראה וגם סריקה) והקראה לפי מי שיש לו אישור הורים".
      · 📷 סריקת כרטיס התלמיד (gate_card, כמו באוטובוס הטכניון) בכל גיחה, לצד ההקראה. שתיהן מסמנות אותה רשימה.
      · גיחה לפי אישורי הורים: ברשימה רק מי שאישר. מי שאין לו אישור — אזהרה אדומה, ומסומן רק אם האחראי/ת בוחר/ת "יוצא/ת בכל זאת".
@@ -42,6 +45,7 @@ input{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;
 #res{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:12px;color:#fff;background:#334155}#res.ok{background:#15803d}#res.no{background:#b42318}#res.used{background:#9a5b00}
 #res b{font-size:2rem;line-height:1.2}#res strong{font-size:1.7rem}#res span{font-size:1.15rem;max-width:30ch}#res button{font:inherit;font-weight:800;font-size:1.1rem;min-height:54px;padding:0 22px;border-radius:12px;border:2px solid #fff;background:rgba(0,0,0,.22);color:#fff;width:min(320px,100%)}#res .w{background:#fff;color:#17212b}
 details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
+.msg{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -54,7 +58,7 @@ details{margin-top:18px}summary{font-weight:700;padding:8px 0;cursor:pointer}
 <script>
 const SURL='https://skfriefqnoxfzmamcokd.supabase.co',SKEY='sb_publishable_Qx7EDPbdyYE9iv7uMQBKhQ_Aeojd_Q0',TURL='https://ohxnrjtdenylcwnszzfq.supabase.co',TKEY='sb_publishable_maSeTa8gQ-Jx8DCGhryltw_bZzQYfl5';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),enc=encodeURIComponent;
-async function call(base,key,path,o={}){const r=await fetch(base+'/rest/v1/'+path,{method:o.method||'GET',body:o.body,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:o.prefer||''}});const t=await r.text();if(!r.ok)throw new Error(t.slice(0,200)||r.status);return t?JSON.parse(t):null}
+async function call(base,key,path,o={}){const r=await fetch(base+'/rest/v1/'+path,{method:o.method||'GET',body:o.body,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:o.prefer||''}});const t=await r.text();if(!r.ok){let m=t;try{const j=JSON.parse(t);m=[j.message,j.details,j.hint].filter(Boolean).join(' | ')+' ('+j.code+')'}catch(e){}throw new Error(String(m||r.status).slice(0,400))};return t?JSON.parse(t):null}
 const DEMO=/^\d{4}-\d\d-\d\d$/.test(new URLSearchParams(location.search).get('demo')||'')?new URLSearchParams(location.search).get('demo'):'';
 /* ניסיון: קוראים את הרשימות האמיתיות, אבל כל כתיבה נשארת בזיכרון של הדף */
 const DM=[];async function demoTr(p,o={}){const q=new URLSearchParams(p.split('?')[1]||'');if(o.method==='POST'){JSON.parse(o.body).forEach(x=>DM.push({returned_at:null,...x,id:DM.length+1}));return null}
@@ -68,7 +72,7 @@ let EV=null,CFG=null,STU=[],ON=[],EXTRA=[],TAB='',BUSY=0,SEQ=0;const PEND=new Se
 const live=()=>EV&&!!DEMO||EV&&today()>=EV.start_date&&today()<=EV.end_date;
 const act=()=>ON.filter(r=>r.is_active),isOut=id=>ON.some(r=>r.is_active&&String(r.student_id)===String(id));
 const note=(t,b)=>{$('note').innerHTML=t?`<div class="msg${b?' bad':''}">${esc(t)}</div>`:''};
-const err=e=>/fetch|network|load failed/i.test(String(e&&e.message))?'אין חיבור. הסימון לא נשמר, נסו שוב.':'השמירה נכשלה: '+String(e&&e.message||e).slice(0,120);
+const err=e=>/fetch|network|load failed/i.test(String(e&&e.message))?'אין חיבור. הסימון לא נשמר, נסו שוב.':'השמירה נכשלה: '+String(e&&e.message||e).slice(0,300);
 async function boot(){
   try{
     const [ev,cf]=await Promise.all([hk('gantt_events?select=id,title,start_date,end_date&id=eq.'+enc(ID)),hk('app_state?select=value&key=eq.'+enc('gicha:'+ID))]);
@@ -109,9 +113,15 @@ function render(){const L=live(),a=act();
   $('list').innerHTML=(L&&TAB!=='+'&&left.length?`<button class="btn g" id="all">${left.length===M.length?(TAB==='*'?'כולם יצאו':'כל הכיתה יצאה'):'גם כל השאר יצאו ('+left.length+')'}</button>`:'')+
     M.map(s=>{const o=isOut(s.id),r=ON.find(x=>String(x.student_id)===String(s.id));return `<button class="st${o?' on':''}" aria-pressed="${o}" data-s="${esc(s.id)}" ${L&&!PEND.has(String(s.id))?'':'disabled'}><span>${esc(s.name)}${TAB==='*'||TAB==='+'?` <small>${esc(s.class)}</small>`:''}${hasOk(s.id)?'':' <em>אין אישור הורים</em>'}</span><i>${PEND.has(String(s.id))?'שומר…':o?'יצא/ה '+hm(r.left_school_at):r&&r.returned_at?'חזר/ה '+hm(r.returned_at):L?'לא סומן':''}</i></button>`}).join('')||`<div class="msg">${CFG.mode==='scan'?'עוד לא סומן אף אחד. סרקו כרטיס תלמיד, או הוסיפו לפי שם.':OKM()?'עוד אין אישורי הורים לגיחה הזאת.':'אין תלמידים בכיתה הזאת במצבת.'}</div>`;
   $('add').hidden=!L;$('scan').hidden=!L;$('foot').hidden=!(L&&a.length);const b=$('back');if(!b.dataset.sure)b.textContent=`חזרנו לבית הספר (${a.length})`}
-const row=s=>({source_type:'gicha',gicha_id:null,trip_id:null,student_id:String(s.id),student_name:s.name+(s.class?' · '+s.class:''),trip_name:CFG.tag,coordinator_name:CFG.name||null,coordinator_phone:CFG.phone||null,left_school_at:new Date().toISOString(),is_active:true});
+/* מספר הגיחה במערכת הטיולים. פעם אחת לכל גיחה; אם שני מכשירים פתחו יחד, שניהם משתמשים בראשונה */
+let GID=null;
+async function gid(){if(GID||DEMO)return GID;const f=()=>tr('gichot?name=eq.'+enc(CFG.tag)+'&select=id&order=created_at.asc,id.asc&limit=1');let g=await f();
+  if(!g||!g.length){const c=Array.from(crypto.getRandomValues(new Uint8Array(20))).map(b=>(b%36).toString(36)).join('').slice(0,10);
+    await tr('gichot',{method:'POST',prefer:'return=minimal',body:JSON.stringify({name:CFG.tag,destination:null,coordinator_name:CFG.name||null,coordinator_phone:CFG.phone||null,share_code:c,status:'closed'})});g=await f()}
+  if(!g||!g.length)throw new Error('לא נפתחה רשומה לגיחה');return GID=g[0].id}
+const row=s=>({source_type:'gicha',gicha_id:GID,trip_id:null,student_id:String(s.id),student_name:s.name+(s.class?' · '+s.class:''),trip_name:CFG.tag,coordinator_name:CFG.name||null,coordinator_phone:CFG.phone||null,left_school_at:new Date().toISOString(),is_active:true});
 async function out(L){L=L.filter(s=>!PEND.has(String(s.id)));L.forEach(s=>PEND.add(String(s.id)));render();
-  try{await load();const need=L.filter(s=>!isOut(s.id));if(need.length)await tr('trip_attendance_status',{method:'POST',prefer:'return=minimal',body:JSON.stringify(need.map(row))});await load();note('')}catch(e){note(err(e),1);LERR=e}L.forEach(s=>PEND.delete(String(s.id)));render()}
+  try{await load();const need=L.filter(s=>!isOut(s.id));if(need.length)await gid();if(need.length)await tr('trip_attendance_status',{method:'POST',prefer:'return=minimal',body:JSON.stringify(need.map(row))});await load();note('')}catch(e){note(err(e),1);LERR=e}L.forEach(s=>PEND.delete(String(s.id)));render()}
 let LERR=null;
 /* טעות בסימון: הרשומה נסגרת ושמה מסומן "(בוטל)", ולא נספרת כחזרה */
 async function undo(id){id=String(id);if(PEND.has(id))return;PEND.add(id);render();try{await tr('trip_attendance_status?is_active=eq.true&trip_name=eq.'+enc(CFG.tag)+'&student_id=eq.'+enc(id),{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({is_active:false,trip_name:CFG.tag+' (בוטל)'})});await load();note('')}catch(e){note(err(e),1)}PEND.delete(id);render()}
