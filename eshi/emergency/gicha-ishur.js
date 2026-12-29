@@ -1,4 +1,5 @@
-/* eshi/emergency/gicha-ishur.js · v1.2.0 · 29.12.2026 · פיתוח: רני בן זאב
+/* eshi/emergency/gicha-ishur.js · v1.2.1 · 29.12.2026 · פיתוח: רני בן זאב
+   v1.2.1 · תלמיד שרשום פעמיים במצבת באותו שם ובאותה כיתה (למשל "י6" ו"י 6") — לוקחים את הרשומה הראשונה, במקום "לא נמצא במצבת".
    v1.2.0 · who(): איך תלמיד אחד רשום באישור של הגיחה ובאישורים אחרים (אישר / חסר / לא מאשר). רק המצב, בלי פרטי הורה.
    גיחה לפי אישורי הורים: קורא מי אישר ממערכת האישורים (consent.html ב-galil-students) ומתאים לתלמידים של מערכת הנוכחות.
    ⬛ הסיסמה לא כתובה כאן: מקלידים פעם אחת (סיסמת הרכזים, או סיסמת המעקב של האישור) והיא נשמרת במכשיר בלבד.
@@ -31,7 +32,7 @@ window.GI=(()=>{
       const rows=await rpc('consent_ev_status',{p_event:code,p_password:p});if(p!==ls('gicha_ishur_pw'))ls('gicha_ishur_pw:'+code,p);
       const S=students.map(s=>({s,w:words(s.name),k:words(s.name).join(' '),c:cls(s.class),g:grade(s.class)})),ok=[],okx=[],used=new Set();
       const yes=rows.filter(r=>r.submission_id&&String(r.notes||'').indexOf(NO)!==0),left=[];
-      const one=L=>{L=L.filter(x=>!used.has(String(x.s.id)));return L.length===1?L[0]:null},take=x=>{used.add(String(x.s.id));ok.push(String(x.s.id))};
+      const one=L=>{L=L.filter(x=>!used.has(String(x.s.id)));return L.length&&L.every(x=>x.k===L[0].k&&x.c===L[0].c)?L[0]:null},take=x=>{used.add(String(x.s.id));ok.push(String(x.s.id))};
       yes.forEach(r=>{const k=words(r.student_name).join(' '),c=cls(r.class_name),x=one(S.filter(x=>x.k===k&&x.c===c))||one(S.filter(x=>x.k===k&&x.g===grade(c)));x?take(x):left.push(r)});
       /* שם אמצעי שמופיע רק באחת המערכות */
       left.forEach(r=>{const w=words(r.student_name),c=cls(r.class_name),x=one(S.filter(x=>{const m=w.filter(y=>x.w.includes(y)).length;return x.c===c&&m>=2&&m===Math.min(w.length,x.w.length)}));x?take(x):okx.push({n:r.student_name,c:r.class_name})});
