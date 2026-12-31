@@ -1,5 +1,14 @@
 <!DOCTYPE html>
-<!-- eshi/emergency/mivchanim.html · v1.20.1 · 2026-09-18 · בית חינוך גליל מערבי
+<!-- eshi/emergency/mivchanim.html · v1.21.0 · 2026-12-31 · בית חינוך גליל מערבי
+
+     v1.21.0 · רני: "שכל רכז יראה רק את השכבה שלו".
+     1 · קישור עם ?grade= נעול על השכבה: בלי בורר שכבה ובלי "כל השכבות".
+         כניסה בלי ?grade= (דף המבחנים הראשי) — כמו קודם, כל השכבות.
+     2 · אירוע גאנט חטיבתי ששמו מציין שכבה אחרת בלבד ("יב · מתכונת…")
+         אינו מוצג בלוח השכבה ואינו חוסם בה ימים. אירוע שמציין כמה
+         שכבות מוצג לכולן, ואירוע בלי שכבה בשם מוצג לכל החטיבה.
+     ⚠ זו תצוגה ולא הרשאה: אין כאן חסימה בשרת.
+
 
      v1.20.1 · אי אפשר היה למחוק אירוע, ולא באשמת המשתמש.
 
@@ -1040,13 +1049,44 @@ function blockedHoursOn(dt){
   });
   return out;
 }
+/* v1.21.0 — השכבות ששם האירוע מציין. ריק = לא צוינה שכבה.
+   ⚠ אות בודדת (ז ח ט י) נחשבת רק בתחילית "י · ", אחרי שכבה/כיתה/טיול
+   וכדומה, או עם מספר כיתה — אחרת "ח׳ בטבת" היה נקרא כשכבה. */
+const G_RX='(?:יב|יא|ז|ח|ט|י)', G_END='(?![א-ת])',
+  G_LIST=G_RX+'\\s*\\d*(?:\\s*(?:,|\\/|\\+|-|–|ו-?|\\s)\\s*'+G_RX+G_END+'\\s*\\d*)*';
+const GTITLE={};
+function titleGrades(title){
+  const key=String(title||'');
+  if(GTITLE[key]) return GTITLE[key];
+  const t=key.replace(/['׳’"״“”`]/g,'').replace(/\s+/g,' ').trim(), out={};
+  const add=str=>{
+    const x=str.replace(/\d+(\s*[-–,]\s*\d+)*/g,' ');
+    let m; const rng=/(יב|יא|ז|ח|ט|י)\s*[-–]\s*(יב|יא|ז|ח|ט|י)(?![א-ת])/g;
+    while((m=rng.exec(x))){
+      const a=GRADES.indexOf(m[1]), b=GRADES.indexOf(m[2]);
+      for(let i=a;i<=b;i++) out[GRADES[i]]=1;
+    }
+    (x.match(/יב|יא|ז|ח|ט|י/g)||[]).forEach(g=>{ out[g]=1; });
+  };
+  let m=new RegExp('^('+G_LIST+')\\s*[·:|]').exec(t);
+  if(m) add(m[1]);
+  else{
+    const a=new RegExp('(?:^|[^א-ת])[ולבה]?(?:שכבה|שכבת|שכבות|כיתה|כיתת|כיתות|טיול|טיול שנתי|גיחה|גיחת|מבחן|מתכונת)\\s+('+
+      G_LIST+')'+G_END+'(?!\\s+ב?(?:תשרי|חשוון|כסלו|טבת|שבט|אדר|ניסן|אייר|סיוון|תמוז|אב|אלול))','g');
+    while((m=a.exec(t))) add(m[1]);
+    const b=/(?:^|[^א-ת])ו?((?:יב|יא)(?![א-ת])|(?:ז|ח|ט|י)\s?\d)(?!\s+ב?(?:תשרי|חשוון|כסלו|טבת|שבט|אדר|ניסן|אייר|סיוון|תמוז|אב|אלול))/g;
+    while((m=b.exec(t))) add(m[1]);
+  }
+  return GTITLE[key]=Object.keys(out);
+}
+const forGrade = e => { const g=titleGrades(e.title); return !g.length||g.indexOf(GRADE)>-1; };
 function eventsOn(dt){
   const s=iso(dt);
   return gradeEventsOn(dt).concat(GANTT.filter(e=>e.start_date<=s && s<=e.end_date)
     .filter(e=>{
       if(e.track==='vacation'||e.track==='holidays') return true;
-      if(e.track==='junior') return JUNIOR.indexOf(GRADE)>-1;
-      if(e.track==='senior') return JUNIOR.indexOf(GRADE)<0;
+      if(e.track==='junior') return JUNIOR.indexOf(GRADE)>-1 && forGrade(e);
+      if(e.track==='senior') return JUNIOR.indexOf(GRADE)<0 && forGrade(e);
       return false;
     }));
 }
@@ -2705,12 +2745,22 @@ async function boot(){
 
 (function init(){
   const q=new URLSearchParams(location.search);
-  if(q.get('grade')) GRADE=q.get('grade');
+  /* v1.21.0 — קישור של רכז: נעול על השכבה שלו */
+  const lock=String(q.get('grade')||'').replace(/['׳’"״\s]/g,'');
+  const locked=GRADES.indexOf(lock)>-1;
+  if(locked) GRADE=lock;
   if(q.get('year')) YEAR=parseInt(q.get('year'),10);
   VIEW=q.get('view')==='1';
   if(VIEW) document.body.classList.add('viewonly');
   el('gradeSel').innerHTML=GRADES.map(g=>'<option'+(g===GRADE?' selected':'')+'>'+g+
     '</option>').join('');
+  if(locked){
+    const b=document.createElement('b');
+    b.id='gradeLbl'; b.textContent='שכבה '+GRADE;
+    el('gradeSel').replaceWith(b);
+    el('allBtn').remove();
+    document.title='לוח מבחנים · שכבה '+GRADE;
+  }
   boot();
 })();
 </script>
