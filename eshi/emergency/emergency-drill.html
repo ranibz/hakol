@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!-- גרסה: v73.16 | תאריך: 2026-12-31 | רני: "נוכחות נמחקת למורים" · "למה שוב ב8:50 הועבר לארכיון?". ב-31.12 האיפוס היומי רץ שוב ב-08:50 ומחק 436 סימונים.
+     (1) האיפוס רץ פעם אחת: רק המכשיר ש"תופס" את התאריך ב-app_state מאפס, ואף מכשיר לא מחזיר את התאריך אחורה.
+     (2) האיפוס מוחק רק שורות שעודכנו לפני היום (updated_at), כך שסימון של היום לא נמחק בשום מצב.
+     (3) רענון שיצא לפני סימון לא מוחק אותו מהמסך. (4) "סיום" לא דורס "נוכח" ששמור בשרת. (5) סיום אירוע חירום לא מוחק את הנוכחות היומית (PATCH). -->
 <!-- גרסה: v73.15 | תאריך: 2026-12-29 | רני: "הגיחה לוייצמן עד מחר". גיחה מהגנט של כמה ימים: מי שיצא נספר מחוץ לבית הספר עד היום האחרון
      של האירוע, או עד "חזרנו" (gichaSpans, לפי gantt_events + app_state 'gicha:*') (PATCH). -->
 <!-- גרסה: v73.14 | תאריך: 2026-12-27 | גיחות מהגנט (gicha-yom.html, trip_name מתחיל ב-📅): גיחה שלא נסגרה אתמול לא נספרת היום, כמו הטכניון.
@@ -556,7 +560,7 @@
     <div class="header">
         <div style="text-align:center;">
             <h1>🚨 מערכת חירום - גליל מערבי</h1>
-            <span class="header-credit">פיתוח - רני בן זאב | v73.15</span>
+            <span class="header-credit">פיתוח - רני בן זאב | v73.16</span>
         </div>
         <div id="userInfo" style="display:none;">
             <button class="btn-logout" onclick="logout()">יציאה</button>
@@ -1260,7 +1264,10 @@ function showScreen(id) {
     document.getElementById(id).classList.add('active'); 
 }
 
+/* v73.16 — סימונים שנעשו במכשיר הזה: רענון שהתחיל לפניהם לא דורס אותם */
+const localMarks = {}; // student_id -> { status, pending, at }
 async function loadData() {
+    const startedAt = Date.now();
     try {
         const ilToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
         const [students, daily, emergency, phases, late] = await Promise.all([
@@ -1289,6 +1296,10 @@ async function loadData() {
             if (d.counted_in_group) {
                 dailyGroupMap[d.student_id] = d.counted_in_group;
             }
+        });
+        Object.entries(localMarks).forEach(([id, m]) => {
+            if (m.pending || m.at >= startedAt) dailyAttendance[id] = m.status;
+            else delete localMarks[id];
         });
         emergencyStatus = {};
         studentGroupMap = {}; // איפוס מפת הקבוצות
@@ -1595,6 +1606,7 @@ async function finishAttendanceStudyGroup() {
                     body: JSON.stringify({ 
                         student_id: id, 
                         status: 'present',
+                        updated_at: new Date().toISOString(),
                         counted_in_group: groupName
                     }) 
                 });
@@ -2717,6 +2729,7 @@ async function toggleDailyAttendance(studentId) {
     }
     const newStatus = wasPresent ? 'absent' : 'present';
     dailyAttendance[studentId] = newStatus;
+    const mark = localMarks[studentId] = { status: newStatus, pending: true, at: Date.now() };
     
     // עדכון נקודתי של האלמנט
     updateAttendanceStudentTile(studentId);
@@ -2726,9 +2739,12 @@ async function toggleDailyAttendance(studentId) {
         await api('daily_attendance', { 
             method: 'POST', 
             prefer: 'resolution=merge-duplicates', 
-            body: JSON.stringify({ student_id: studentId, status: newStatus }) 
+            body: JSON.stringify({ student_id: studentId, status: newStatus, updated_at: new Date().toISOString() }) 
         });
+        mark.pending = false; mark.at = Date.now();
     } catch (e) {
+        if (localMarks[studentId] !== mark) return; // כבר נעשה סימון חדש יותר
+        delete localMarks[studentId];
         // החזרה למצב קודם במקרה של שגיאה
         dailyAttendance[studentId] = wasPresent ? 'present' : 'absent';
         updateAttendanceStudentTile(studentId);
@@ -2794,7 +2810,7 @@ async function finishAttendance() {
             try {
                 await api('daily_attendance', { 
                     method: 'POST', 
-                    prefer: 'resolution=merge-duplicates', 
+                    prefer: 'resolution=ignore-duplicates' /* v73.16: לא לדרוס סימון קיים */, 
                     body: JSON.stringify({ student_id: id, status: 'absent' }) 
                 });
                 dailyAttendance[id] = 'absent';
@@ -3610,11 +3626,9 @@ async function archiveEvent() {
         // איפוס הטבלאות
         await api('emergency_drill?student_id=neq.0', { method: 'DELETE' });
         await api('class_status?class_name=neq.0', { method: 'DELETE' });
-        await api('daily_attendance?student_id=neq.0', { method: 'DELETE' });
         
         emergencyStatus = {};
         classPhase = {};
-        dailyAttendance = {};
         
         toast('האירוע נשמר בארכיון!', 'ok');
         backToEvents();
@@ -3795,26 +3809,47 @@ async function handleExcelUpload(event) {
 // נבדק פעם אחת בטעינה: אם עבר יום מאז הפעילות האחרונה — מארכב ומנקה את נתוני היום הקודם.
 async function maybeAutoReset() {
     try {
-        const today = new Date().toISOString().split('T')[0];
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
         let last = null;
         try {
             const rows = await api('app_state?key=eq.last_active_date&select=value');
             last = rows && rows[0] ? rows[0].value : null;
         } catch (e) { console.warn('[auto-reset] app_state לא זמין (הרצת SQL?)', e); return; }
 
-        if (last && last < today) {
-            const hadEmg = Object.keys(emergencyStatus).length > 0;
-            const hadDaily = Object.keys(dailyAttendance).length > 0;
-            if (hadEmg || hadDaily) await autoArchiveAndReset(last);
+        if (!last) {
+            await api('app_state', { method: 'POST', prefer: 'resolution=ignore-duplicates',
+                body: JSON.stringify({ key: 'last_active_date', value: today }) });
+            return;
         }
-        // עדכון תאריך פעילות אחרון = היום (upsert לפי המפתח)
-        await api('app_state', { method: 'POST', prefer: 'resolution=merge-duplicates',
-            body: JSON.stringify({ key: 'last_active_date', value: today }) });
+        if (last >= today) return; // גם מכשיר עם שעון שגוי או דף שנשאר פתוח מאתמול לא מחזיר את התאריך אחורה
+        /* v73.16 — תפיסה אטומית: העדכון מותנה בתאריך הישן, ולכן רק מכשיר אחד מקבל שורה בחזרה ורק הוא מאפס */
+        const won = await api('app_state?key=eq.last_active_date&value=eq.' + encodeURIComponent(last), {
+            method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ value: today }) });
+        if (won && won.length) await autoArchiveAndReset(last, today);
+        await loadData();
     } catch (e) { console.warn('[auto-reset] נכשל', e); }
 }
 
-async function autoArchiveAndReset(dateStr) {
+/* חצות של היום לפי שעון ישראל, כ-ISO */
+function ilMidnight(day) {
+    const noon = new Date(day + 'T12:00:00Z');
+    const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(noon);
+    return new Date(Date.parse(day + 'T00:00:00Z') - (h - 12) * 3600000).toISOString();
+}
+
+async function autoArchiveAndReset(dateStr, today) {
+    let cleared = false;
     try {
+        /* v73.16 — קודם מנקים, ומארכבים בדיוק את השורות שנמחקו. נמחק רק מה שעודכן לפני היום: סימון של היום לא נוגעים בו */
+        const goneDaily = await api('daily_attendance?student_id=neq.0&or=(updated_at.lt.' + ilMidnight(today) + ',updated_at.is.null)',
+            { method: 'DELETE', prefer: 'return=representation' });
+        cleared = true;
+        const [goneEmg] = await Promise.all([
+            api('emergency_drill?student_id=neq.0', { method: 'DELETE', prefer: 'return=representation' }),
+            api('class_status?class_name=neq.0', { method: 'DELETE' })
+        ]);
+        dailyAttendance = {}; (goneDaily || []).forEach(d => { dailyAttendance[d.student_id] = d.status; });
+        emergencyStatus = {}; (goneEmg || []).forEach(d => { emergencyStatus[d.student_id] = d.status; });
         // ---- ארכוב תרגיל חירום (אם היו נתונים) ----
         if (Object.keys(emergencyStatus).length > 0) {
             let present = 0, found = 0, foundPhone = 0, absentToday = 0, leftSchool = 0, missing = 0;
@@ -3858,10 +3893,6 @@ async function autoArchiveAndReset(dateStr) {
                 released_count: releasedSet.size, missing_count: 0, details
             }) });
         }
-        // ---- ניקוי טבלאות היום (התלמידים ודיווחי המחנכים נשמרים) ----
-        await api('emergency_drill?student_id=neq.0', { method: 'DELETE' });
-        await api('class_status?class_name=neq.0', { method: 'DELETE' });
-        await api('daily_attendance?student_id=neq.0', { method: 'DELETE' });
         emergencyStatus = {}; classPhase = {}; dailyAttendance = {};
         // v74: מי שנכנס היום בשער לפני שהאיפוס רץ — נשאר נוכח (אחרת הניקוי מוחק את הסריקה שלו)
         try {
@@ -3874,7 +3905,11 @@ async function autoArchiveAndReset(dateStr) {
             }
         } catch (e) { console.warn('[auto-reset] החזרת הנכנסים בשער נכשלה', e); }
         console.log('[auto-reset] יום ' + dateStr + ' אורכב ונוקה אוטומטית ✓');
-    } catch (e) { console.warn('[auto-reset] ארכוב/ניקוי נכשל', e); }
+    } catch (e) {
+        console.warn('[auto-reset] ארכוב/ניקוי נכשל', e);
+        // הניקוי עצמו נכשל — מחזירים את התאריך, כדי שהפתיחה הבאה תנסה שוב ולא תציג נוכחות של אתמול
+        if (!cleared) await api('app_state?key=eq.last_active_date', { method: 'PATCH', body: JSON.stringify({ value: dateStr }) }).catch(() => {});
+    }
 }
 
 // ========== v69: כרטיסי תלמיד ==========
