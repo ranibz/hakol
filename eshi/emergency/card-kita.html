@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!--
-  card-kita.html · v1.2.0 · 15.12.2026 · כרטיס תלמיד — המסך הפשוט למחנך
+  card-kita.html · v1.3.0 · 2.1.2027 · כרטיס תלמיד — המסך הפשוט למחנך
+  v1.3.0 · רני: "דוח של כל הכיתות על תלמידים שלא עשו כלום". בראש רשימת הכיתות: "📊 כל הכיתות — מי לא עשה כלום" (או ?class=all):
+    סך הכול, סיכום לכל שכבה, ולכל כיתה המספר והשמות. הדפסה / PDF, "רק מספרים", והעתקת הרשימה למחנך של כל כיתה.
+    ליד כל כיתה שם המחנך (class_teachers — הטבלה של "מחנכים וטלפונים" במסך הניהול).
+    כיתה שלא נטענה מסומנת במפורש ולא נספרת כאפס. רשימת הכיתות נטענת בדפים של 1000 (היתה נחתכת בבית ספר גדול).
   v1.2.0 · רני: "לא רואה הסבר מה זה התקנה וכו'" + "במקום וואטסאפ — 'העתקת הודעה לתלמיד' מה הוא צריך לעשות לפי מה שעשה;
     המחנך מעתיק ושולח לבד בוואטסאפ". הכפתור "📋 העתקת הודעה" מעתיק את ההודעה המותאמת ← "✓ הועתק — הדביקו בוואטסאפ".
     ועדכון אוטומטי: דפדפן שפתח עותק ישן (מהזיכרון / מקישור בוואטסאפ) טוען לבד את הגרסה החדשה + תגיות no-cache.
@@ -17,14 +21,14 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="1.2.0">
+<meta name="app-version" content="1.3.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>
 /* דפדפן שפתח עותק ישן בודק מול האתר אם יש גרסה חדשה, ואם כן טוען אותה פעם אחת */
 (function(){
-  var V = '1.2.0', u = location.pathname;
+  var V = '1.3.0', u = location.pathname;
   if(navigator.onLine === false || !window.fetch) return;
   fetch(u + '?vcheck=' + Date.now(), {cache: 'no-store'})
     .then(function(r){ return r.ok ? r.text() : ''; })
@@ -80,6 +84,15 @@
   .help{background:#fffbea;border:1px solid #f3e3a1;border-radius:16px;padding:10px 14px;margin-top:12px;font-size:15px;line-height:1.55}
   .help summary{color:#7c5a03}.help p{margin:8px 0 0}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1c2333;color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}.toast.on{opacity:1}
+  .rg{background:var(--card);border-radius:18px;padding:12px 14px;margin-top:12px}
+  .rg>h2{font-size:18px;margin:0 0 4px;display:flex;justify-content:space-between;gap:10px}.rg>h2 span{color:var(--bad)}
+  .rc{border-top:1px solid #eef0f4;padding:10px 0;break-inside:avoid}
+  .rc .t{display:flex;align-items:center;gap:10px;font-size:16px}.rc .t b{flex:1}.rc .t small{font-size:15px;font-weight:600;color:var(--muted);margin-inline-start:10px}.rc .t i{font-style:normal;font-weight:800;color:var(--bad)}
+  .rc .t i.ok{color:var(--ok)}.rc .t button{border:0;border-radius:10px;padding:10px 12px;background:var(--line);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .rc p{margin:4px 0 0;font-size:15px;line-height:1.6}.nums .rc p,.nums .rc button{display:none}
+  .ract{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .warn{background:#fff3d6;color:#7a4a00;border-radius:12px;padding:10px 12px;margin-top:12px;font-weight:700;font-size:15px}
+  @media print{body{background:#fff}.wrap{max-width:none;padding:0}select,.ract,.ref,.rc button,.toast{display:none!important}.rg{padding:0;margin-top:14px}.rg>h2{break-after:avoid}}
   footer{text-align:center;color:var(--muted);font-size:12px;margin:18px 0 4px}
 </style>
 </head>
@@ -89,7 +102,7 @@
   <select id="cls" aria-label="בחירת כיתה"><option value="">בוחרים כיתה…</option></select>
   <div id="out"></div>
   <div id="toast" class="toast"></div>
-  <footer>פיתוח: רני בן זאב · v1.2.0</footer>
+  <footer>פיתוח: רני בן זאב · v1.3.0</footer>
 </div>
 <script>
 const SB_URL = 'https://skfriefqnoxfzmamcokd.supabase.co';
@@ -126,16 +139,68 @@ function msgFor(r, cls){
     `ככה הכרטיס אצלך בטלפון — ומציגים אותו לשומר בשער.`;
 }
 
+/* v1.3.0 · דוח כל הכיתות: מי לא עשה כלום */
+const ALL = 'all';
+let CLASSES = [], REP = {}, seq = 0, TCH = {};
+const remKey = c => String(c ?? '').replace(/[^א-ת0-9]/g, '');   /* "ז 1", "ז1" ו-"ז'1" הם אותה כיתה */
+async function loadTeachers(){
+  try{ const r = await fetch(`${SB_URL}/rest/v1/class_teachers?select=class_name,teacher_name`, {headers: H});
+    if(!r.ok) throw new Error(r.status);
+    const m = {}; (await r.json()).forEach(x => { const n = String(x.teacher_name || '').trim(); if(n) m[remKey(x.class_name)] = n; }); TCH = m; return true;
+  }catch(e){ return false; }
+}
+async function classRows(cls){
+  if(HAS_STATUS){ try{ return await rpc('card_status', {p_class: cls, p_grade: null}); }catch(e){} }
+  return (await rpc('list_class_students', {p_class: cls})).map(r => ({name: r.name, claimed: r.claimed, installed: false}));
+}
+async function loadAll(){
+  const out = $('out'), my = ++seq;
+  if(!CLASSES.length){ out.innerHTML = '<p class="muted">רשימת הכיתות לא נטענה. רעננו את הדף.</p>'; return; }
+  const res = {}, queue = CLASSES.slice(); let n = 0;
+  const show = () => { if(my === seq) out.innerHTML = `<p class="muted">טוען… ${n} מתוך ${CLASSES.length} כיתות</p>`; };
+  show();
+  const tchP = loadTeachers();
+  await Promise.all([1,2,3,4,5,6].map(async () => { while(queue.length && my === seq){ const c = queue.shift();
+    try{ res[c] = await classRows(c); }catch(e){ res[c] = null; } n++; show(); } }));
+  const tchOk = await tchP;
+  if(my !== seq) return;
+  REP = {}; let total = 0, pupils = 0; const failed = [];
+  CLASSES.forEach(c => { if(!Array.isArray(res[c])){ failed.push(c); return; }
+    REP[c] = res[c].filter(r => !r.claimed && !r.installed).map(r => String(r.name)).sort((a, b) => a.localeCompare(b, 'he'));
+    total += REP[c].length; pupils += res[c].length; });
+  const d = new Intl.DateTimeFormat('he-IL', {timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short'}).format(new Date());
+  const grades = [...new Set(CLASSES.map(gradeOf))];
+  out.innerHTML = `<div class="two"><div class="r"><b>${total}</b><span>🔴 לא עשו כלום</span></div><div><b>${pupils}</b><span>תלמידים בסך הכול</span></div></div>
+    <p class="muted" style="margin:0 0 12px;font-size:14px">אין להם כרטיס בכלל · נכון ל־${esc(d)}</p>
+    <div class="ract"><button class="ref" style="margin:0" id="rPrint">🖨️ הדפסה / PDF</button><button class="ref" style="margin:0" id="rNums">🔢 רק מספרים</button></div>` +
+    (failed.length ? `<div class="warn">⚠️ לא נטענו ולא נספרו: ${failed.map(esc).join(', ')}. לחצו רענון.</div>` : '') +
+    (tchOk ? '' : '<div class="warn">⚠️ שמות המחנכים לא נטענו. לחצו רענון.</div>') +
+    `<div id="rep">${grades.map(g => { const cs = CLASSES.filter(c => gradeOf(c) === g);
+      return `<section class="rg"><h2>שכבה ${esc(g)} <span>${cs.reduce((t, c) => t + (REP[c] || []).length, 0)}</span></h2>${cs.map(c => { const a = REP[c];
+        return `<div class="rc"><div class="t"><b>${esc(c)}${TCH[remKey(c)] ? `<small>${esc(TCH[remKey(c)])}</small>` : ''}</b>${!a ? '<i>לא נטען</i>' : a.length ? `<i>${a.length}</i><button data-rc="${esc(c)}">📋 למחנך</button>` : '<i class="ok">✓ אין</i>'}</div>${a && a.length ? `<p>${a.map(esc).join(' · ')}</p>` : ''}</div>`; }).join('')}</section>`; }).join('')}</div>
+    <button class="ref" id="rAgain">🔄 רענון</button>`;
+  $('rPrint').onclick = () => window.print();
+  $('rNums').onclick = e => { const on = $('rep').classList.toggle('nums'); e.currentTarget.textContent = on ? '👥 עם שמות' : '🔢 רק מספרים'; };
+  $('rAgain').onclick = loadAll;
+}
+function classReportMsg(c){
+  return `כיתה ${c} · עוד לא הפעילו כרטיס תלמיד (${REP[c].length}):\n${REP[c].map(n => '• ' + n).join('\n')}\n\n` +
+    `להעתקת הודעה מוכנה לכל תלמיד:\n${BASE}card-kita.html?class=${encodeURIComponent(c)}`;
+}
+
 let HAS_STATUS = true;
 async function load(cls){
   const out = $('out');
+  if(cls === ALL) return loadAll();
+  const my = ++seq;
   if(!cls){ out.innerHTML = ''; return; }
   out.innerHTML = '<p class="muted">טוען…</p>';
   let rows;
   try{
     if(HAS_STATUS){ try{ rows = await rpc('card_status', {p_class: cls, p_grade: null}); }catch(e){ HAS_STATUS = false; } }
     if(!HAS_STATUS) rows = (await rpc('list_class_students', {p_class: cls})).map(r => ({name: r.name, claimed: r.claimed, installed: false}));
-  }catch(e){ out.innerHTML = '<p class="muted">אין חיבור — נסו שוב.</p><button class="ref" onclick="load(\'' + esc(cls) + '\')">🔄 לנסות שוב</button>'; return; }
+  }catch(e){ if(my !== seq) return; out.innerHTML = '<p class="muted">אין חיבור — נסו שוב.</p><button class="ref" onclick="load(\'' + esc(cls) + '\')">🔄 לנסות שוב</button>'; return; }
+  if(my !== seq) return;
   rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
   const todo = rows.filter(r => !r.installed), done = rows.filter(r => r.installed);
   /* קודם מי שלא עשה כלום, אחר כך מי שהפעיל ולא התקין */
@@ -169,25 +234,33 @@ async function copyText(t){
   let ok = false; try{ ok = document.execCommand('copy'); }catch(e){} ta.remove(); return ok;
 }
 $('out').addEventListener('click', async e => {
+  const rc = e.target.closest('button[data-rc]');
+  if(rc){ const t = classReportMsg(rc.dataset.rc); if(await copyText(t)){ rc.textContent = '✓ הועתק'; toast('הרשימה של ' + rc.dataset.rc + ' הועתקה — הדביקו למחנך'); } else prompt('העתיקו:', t); return; }
   const b = e.target.closest('button.wa'); if(!b) return;
   const cls = $('cls').value, txt = msgFor({name: b.dataset.n, claimed: b.dataset.c === '1'}, cls);
   if(await copyText(txt)){ sentMark(cls, b.dataset.n); b.classList.add('sent'); b.textContent = '✓ הועתק'; toast('ההודעה ל' + b.dataset.n + ' הועתקה — הדביקו בוואטסאפ'); }
   else prompt('העתיקו את ההודעה:', txt);
 });
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2600); }
-$('cls').onchange = e => { try{ localStorage.setItem(KEY, e.target.value); }catch(x){}
+$('cls').onchange = e => { if(e.target.value !== ALL) try{ localStorage.setItem(KEY, e.target.value); }catch(x){}
   const u = new URL(location.href); u.searchParams.set('class', e.target.value); history.replaceState(null, '', u); load(e.target.value); };
 
 (async function init(){
   let classes = [];
   try{
-    const r = await fetch(`${SB_URL}/rest/v1/students?select=class&active=eq.true`, {headers: H});
-    classes = [...new Set((await r.json()).map(x => x.class).filter(Boolean))].sort(sortClasses);
+    const all = [];
+    for(let o = 0;; o += 1000){
+      const r = await fetch(`${SB_URL}/rest/v1/students?select=class&active=eq.true&order=id&limit=1000&offset=${o}`, {headers: H});
+      if(!r.ok) throw new Error(r.status);
+      const a = await r.json(); all.push(...a); if(a.length < 1000) break;
+    }
+    classes = [...new Set(all.map(x => x.class).filter(Boolean))].sort(sortClasses);
   }catch(e){}
-  $('cls').innerHTML += classes.map(c => `<option>${esc(c)}</option>`).join('');
+  CLASSES = classes;
+  $('cls').innerHTML += `<option value="${ALL}">📊 כל הכיתות — מי לא עשה כלום</option>` + classes.map(c => `<option>${esc(c)}</option>`).join('');
   let want = new URLSearchParams(location.search).get('class');
   if(!want){ try{ want = localStorage.getItem(KEY); }catch(e){} }
-  if(want && classes.includes(want)){ $('cls').value = want; load(want); }
+  if(want && (want === ALL || classes.includes(want))){ $('cls').value = want; load(want); }
   else if(want){ $('cls').innerHTML += `<option>${esc(want)}</option>`; $('cls').value = want; load(want); }
 })();
 </script>
