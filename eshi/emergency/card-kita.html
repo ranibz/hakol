@@ -3,6 +3,7 @@
   card-kita.html · v1.3.0 · 2.1.2027 · כרטיס תלמיד — המסך הפשוט למחנך
   v1.3.0 · רני: "דוח של כל הכיתות על תלמידים שלא עשו כלום". בראש רשימת הכיתות: "📊 כל הכיתות — מי לא עשה כלום" (או ?class=all):
     סך הכול, סיכום לכל שכבה, ולכל כיתה המספר והשמות. הדפסה / PDF, "רק מספרים", והעתקת הרשימה למחנך של כל כיתה.
+    ליד כל כיתה שם המחנך (class_teachers — הטבלה של "מחנכים וטלפונים" במסך הניהול).
     כיתה שלא נטענה מסומנת במפורש ולא נספרת כאפס. רשימת הכיתות נטענת בדפים של 1000 (היתה נחתכת בבית ספר גדול).
   v1.2.0 · רני: "לא רואה הסבר מה זה התקנה וכו'" + "במקום וואטסאפ — 'העתקת הודעה לתלמיד' מה הוא צריך לעשות לפי מה שעשה;
     המחנך מעתיק ושולח לבד בוואטסאפ". הכפתור "📋 העתקת הודעה" מעתיק את ההודעה המותאמת ← "✓ הועתק — הדביקו בוואטסאפ".
@@ -86,7 +87,7 @@
   .rg{background:var(--card);border-radius:18px;padding:12px 14px;margin-top:12px}
   .rg>h2{font-size:18px;margin:0 0 4px;display:flex;justify-content:space-between;gap:10px}.rg>h2 span{color:var(--bad)}
   .rc{border-top:1px solid #eef0f4;padding:10px 0;break-inside:avoid}
-  .rc .t{display:flex;align-items:center;gap:10px;font-size:16px}.rc .t b{flex:1}.rc .t i{font-style:normal;font-weight:800;color:var(--bad)}
+  .rc .t{display:flex;align-items:center;gap:10px;font-size:16px}.rc .t b{flex:1}.rc .t small{font-size:15px;font-weight:600;color:var(--muted);margin-inline-start:10px}.rc .t i{font-style:normal;font-weight:800;color:var(--bad)}
   .rc .t i.ok{color:var(--ok)}.rc .t button{border:0;border-radius:10px;padding:10px 12px;background:var(--line);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
   .rc p{margin:4px 0 0;font-size:15px;line-height:1.6}.nums .rc p,.nums .rc button{display:none}
   .ract{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -140,7 +141,14 @@ function msgFor(r, cls){
 
 /* v1.3.0 · דוח כל הכיתות: מי לא עשה כלום */
 const ALL = 'all';
-let CLASSES = [], REP = {}, seq = 0;
+let CLASSES = [], REP = {}, seq = 0, TCH = {};
+const remKey = c => normClass(c).replace(/\s+/g, '');   /* v73.2 — "ז 1" ו-"ז1" הם אותה כיתה */
+async function loadTeachers(){
+  try{ const r = await fetch(`${SB_URL}/rest/v1/class_teachers?select=class_name,teacher_name`, {headers: H});
+    if(!r.ok) throw new Error(r.status);
+    const m = {}; (await r.json()).forEach(x => { const n = String(x.teacher_name || '').trim(); if(n) m[remKey(x.class_name)] = n; }); TCH = m; return true;
+  }catch(e){ return false; }
+}
 async function classRows(cls){
   if(HAS_STATUS){ try{ return await rpc('card_status', {p_class: cls, p_grade: null}); }catch(e){} }
   return (await rpc('list_class_students', {p_class: cls})).map(r => ({name: r.name, claimed: r.claimed, installed: false}));
@@ -151,8 +159,10 @@ async function loadAll(){
   const res = {}, queue = CLASSES.slice(); let n = 0;
   const show = () => { if(my === seq) out.innerHTML = `<p class="muted">טוען… ${n} מתוך ${CLASSES.length} כיתות</p>`; };
   show();
+  const tchP = loadTeachers();
   await Promise.all([1,2,3,4,5,6].map(async () => { while(queue.length && my === seq){ const c = queue.shift();
     try{ res[c] = await classRows(c); }catch(e){ res[c] = null; } n++; show(); } }));
+  const tchOk = await tchP;
   if(my !== seq) return;
   REP = {}; let total = 0, pupils = 0; const failed = [];
   CLASSES.forEach(c => { if(!Array.isArray(res[c])){ failed.push(c); return; }
@@ -164,9 +174,10 @@ async function loadAll(){
     <p class="muted" style="margin:0 0 12px;font-size:14px">אין להם כרטיס בכלל · נכון ל־${esc(d)}</p>
     <div class="ract"><button class="ref" style="margin:0" id="rPrint">🖨️ הדפסה / PDF</button><button class="ref" style="margin:0" id="rNums">🔢 רק מספרים</button></div>` +
     (failed.length ? `<div class="warn">⚠️ לא נטענו ולא נספרו: ${failed.map(esc).join(', ')}. לחצו רענון.</div>` : '') +
+    (tchOk ? '' : '<div class="warn">⚠️ שמות המחנכים לא נטענו. לחצו רענון.</div>') +
     `<div id="rep">${grades.map(g => { const cs = CLASSES.filter(c => gradeOf(c) === g);
       return `<section class="rg"><h2>שכבה ${esc(g)} <span>${cs.reduce((t, c) => t + (REP[c] || []).length, 0)}</span></h2>${cs.map(c => { const a = REP[c];
-        return `<div class="rc"><div class="t"><b>${esc(c)}</b>${!a ? '<i>לא נטען</i>' : a.length ? `<i>${a.length}</i><button data-rc="${esc(c)}">📋 למחנך</button>` : '<i class="ok">✓ אין</i>'}</div>${a && a.length ? `<p>${a.map(esc).join(' · ')}</p>` : ''}</div>`; }).join('')}</section>`; }).join('')}</div>
+        return `<div class="rc"><div class="t"><b>${esc(c)}${TCH[remKey(c)] ? `<small>${esc(TCH[remKey(c)])}</small>` : ''}</b>${!a ? '<i>לא נטען</i>' : a.length ? `<i>${a.length}</i><button data-rc="${esc(c)}">📋 למחנך</button>` : '<i class="ok">✓ אין</i>'}</div>${a && a.length ? `<p>${a.map(esc).join(' · ')}</p>` : ''}</div>`; }).join('')}</section>`; }).join('')}</div>
     <button class="ref" id="rAgain">🔄 רענון</button>`;
   $('rPrint').onclick = () => window.print();
   $('rNums').onclick = e => { const on = $('rep').classList.toggle('nums'); e.currentTarget.textContent = on ? '👥 עם שמות' : '🔢 רק מספרים'; };
